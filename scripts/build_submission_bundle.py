@@ -184,6 +184,10 @@ def build_bundle(
         "schema_version": "vesuvius-3d-ink-submission-v1",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "git": git_head_info(REPO_ROOT),
+        "public_links": {
+            "github_repo": "https://github.com/greenbrettmichael/vesuvius-3d-ink",
+            "hf_weights_repo": "https://huggingface.co/brettmichaelgreen/vesuvius-3d-ink-wsm-peel",
+        },
         "inference_spec": {
             "surface_mode": "wsm_v2",
             "crop_size_max_vox": 256,
@@ -233,35 +237,32 @@ Git Commit: `{bundle['git']['commit']}` (dirty=`{bundle['git']['dirty']}`)
         for i, r in enumerate(ckpt_records["readers"])
     ) + f"""
 
-## Reproduce via Docker (Whole Volume or z-ROI)
+## Public Links
+- **Code Repository:** https://github.com/greenbrettmichael/vesuvius-3d-ink
+- **Public Model Weights (Auto-Downloaded by Default):** https://huggingface.co/brettmichaelgreen/vesuvius-3d-ink-wsm-peel
+
+## Reproduce via Docker (Whole Volume or z-ROI — Auto-Downloads Weights from HuggingFace)
 ```bash
 docker build -f docker/Dockerfile -t vesuvius-3d-ink:submission .
 
 docker run --rm --gpus all \\
-  -v "$PWD/runs:/app/runs:ro" \\
   -v /data/scrolls:/data/scrolls:ro \\
   -v "$PWD/submission_out:/app/submission_out" \\
   vesuvius-3d-ink:submission volume \\
   --input-zarr /data/scrolls/PHerc0211.zarr \\
   --output-zarr /app/submission_out/PHerc0211_ink3d.ome.zarr \\
-  --z-start 12688 --z-end 19032 \\
-  --wsm-signed-head-ckpt {wsm_signed_head_ckpt} \\
-  {reader_flags} \\
-  {weight_flags} \\
-  --rot180-tta {rot180_tta}
+  --z-start 12688 --z-end 19032
 ```
 
-## Reproduce Natively (`uv` — Whole Volume or z-ROI)
+## Reproduce Natively (`uv` — Whole Volume or z-ROI — Auto-Downloads Weights from HuggingFace)
 ```bash
 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run python scripts/predict_volume.py \\
   --input-zarr /path/to/PHerc0211.zarr \\
   --output-zarr submission_out/PHerc0211_ink3d.ome.zarr \\
-  --z-start 12688 --z-end 19032 \\
-  --wsm-signed-head-ckpt {wsm_signed_head_ckpt} \\
-  {reader_flags} \\
-  {weight_flags} \\
-  --rot180-tta {rot180_tta}
+  --z-start 12688 --z-end 19032
 ```
+
+*(By default, `scripts/predict_volume.py` uses local checkpoints under `runs/` if present, and otherwise automatically downloads `wsm_signed_fiber_head_v2.pt` and `argus_peel_v2.pth` from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel` along with the upstream cleared weights.)*
 
 See also:
 - `submission/WRITEUP.md` — Concise method write-up & recommended 3-voxel recto rendering slab thickness.

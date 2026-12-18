@@ -3,6 +3,7 @@
 Strictly prize-compliant **Pure-3D Volumetric Ink Detection** system for the [Vesuvius Challenge 3D Ink Detection Prize](https://scrollprize.org/prizes#3d-ink-detection-prize) — zero segmentation/mesh input at inference, single-crop FOV $\le 2.5\text{ mm}$ (`256³`), identical weights across all scrolls, `ALLOWED_EXEMPT` / `ALLOWED_COMPLIANT` checkpoints only, and hard compliance enforcement against reserved top-1/3 Grand Prize regions.
 
 ## Prize Submission Documents (Start Here)
+- **Public Model Weights (Auto-Downloaded by Default):** https://huggingface.co/brettmichaelgreen/vesuvius-3d-ink-wsm-peel (`wsm_signed_fiber_head_v2.pt` `5.5 MB` + `argus_peel_v2.pth` `138 MB`, MIT)
 - **[Method Write-Up (`submission/WRITEUP.md`)](submission/WRITEUP.md):** Architecture (`WSM-v2` + `WSMSignedFiberHead-v2` + `argus-peel-v2`/`reader-v4`/`reader-v3` + in-crop verso-face recovery), Phase 18–19 multi-line streaming results across 7 GP scrolls + blank FP control, compliance proof, and recommended 3-voxel (`[-1, +1]`) recto rendering slab thickness.
 - **[Reproducibility Guide (`submission/REPRODUCE.md`)](submission/REPRODUCE.md):** Exact Docker (`CUDA 12.8`) and native `uv` commands for running whole-volume or z-ROI OME-Zarr inference via [`scripts/predict_volume.py`](scripts/predict_volume.py).
 - **[Training Data Provenance (`submission/TRAINING_DATA_PROVENANCE.md`)](submission/TRAINING_DATA_PROVENANCE.md) & [`submission/training_regions.csv`](submission/training_regions.csv):** Complete audit of all `8,625` logged training crops across `15` manifests (**`0` reserved top-1/3 GP violations**).
@@ -116,16 +117,12 @@ uv run ink3d-agent audit
 ### Example: Whole-Volume / z-ROI Zero-Mesh `256³` Production OME-Zarr Inference (`scripts/predict_volume.py`)
 
 ```bash
-# Run compliant zero-mesh, zero-umbilicus 256^3 streaming inference to an OME-NGFF v0.4 uint8 Zarr store
-# (automatically enforces <= 2.5 mm crop, checkpoint allowlist, and bounded ring-buffer RAM)
+# Run compliant zero-mesh, zero-umbilicus 256^3 streaming inference to an OME-NGFF v0.4 uint8 Zarr store.
+# Automatically downloads custom weights from brettmichaelgreen/vesuvius-3d-ink-wsm-peel if not present locally.
 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run python scripts/predict_volume.py \
   --input-zarr /path/to/PHerc0211.zarr \
   --output-zarr submission_out/PHerc0211_ink3d.ome.zarr \
-  --z-start 12688 --z-end 19032 \
-  --wsm-signed-head-ckpt runs/phase16a_wsm_v2_signed_fiber_head_v2/best.pt \
-  --readers runs/phase19b_argus_peel_v2/argus_peel_best.pth --readers reader-v4 --readers reader-v3 \
-  --reader-weights 0.45 --reader-weights 0.3 --reader-weights 0.25 \
-  --rot180-tta mean
+  --z-start 12688 --z-end 19032
 ```
 
 ### Example: Extract Physically-Scaled `4.80 µm` Cubes & Train `DualStreamGeomInkUNet3D`

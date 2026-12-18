@@ -1,6 +1,8 @@
 # `vesuvius-3d-ink`: Strictly In-Crop Sub-Voxel Sheet-Peeling & Winding-Phase-Gated 3D Ink Detection
 
-**Submission for the Vesuvius Challenge 3D Ink Detection Prize ($150K, Jan 10, 2027)**
+**Submission for the Vesuvius Challenge 3D Ink Detection Prize ($150K, Jan 10, 2027)**  
+**Code Repository:** https://github.com/greenbrettmichael/vesuvius-3d-ink  
+**Public Model Weights:** https://huggingface.co/brettmichaelgreen/vesuvius-3d-ink-wsm-peel
 
 ---
 

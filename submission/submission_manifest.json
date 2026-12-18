@@ -1,9 +1,13 @@
 {
   "schema_version": "vesuvius-3d-ink-submission-v1",
-  "generated_at_utc": "2026-12-18T01:20:08.175786+00:00",
+  "generated_at_utc": "2026-12-18T01:29:54.593450+00:00",
   "git": {
-    "commit": "94c972ad8ff690234b1d8d204452b5b1d961da8b",
+    "commit": "ccb961a3183cbd96acea170770fd811e8a18e391",
     "dirty": true
+  },
+  "public_links": {
+    "github_repo": "https://github.com/greenbrettmichael/vesuvius-3d-ink",
+    "hf_weights_repo": "https://huggingface.co/brettmichaelgreen/vesuvius-3d-ink-wsm-peel"
   },
   "inference_spec": {
     "surface_mode": "wsm_v2",

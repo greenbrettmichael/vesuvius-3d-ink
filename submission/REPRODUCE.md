@@ -1,7 +1,7 @@
 # Vesuvius Challenge 3D Ink Detection Prize — Reproducible Submission Bundle
 
-Generated: `2026-12-18T01:20:08.175786+00:00`  
-Git Commit: `94c972ad8ff690234b1d8d204452b5b1d961da8b` (dirty=`True`)
+Generated: `2026-12-18T01:29:54.593450+00:00`  
+Git Commit: `ccb961a3183cbd96acea170770fd811e8a18e391` (dirty=`True`)
 
 ## Compliance Summary
 - **Strict Zero-Mesh / Zero-Segmentation / Zero-Umbilicus Inference:** `True`
@@ -19,35 +19,32 @@ Git Commit: `94c972ad8ff690234b1d8d204452b5b1d961da8b` (dirty=`True`)
 | Peel Reader 2 | `hf://domenicor046/reader-v4/reader-v4.pth` | `d3bf96b910916d0a...` | `domenicor046/reader-v4` (`pu_floor=0.25`) |
 | Peel Reader 3 | `hf://domenicor046/reader-v3/reader-v3.pth` | `ea405417450abd8a...` | `domenicor046/reader-v3` (`pu_floor=0.0`) |
 
-## Reproduce via Docker (Whole Volume or z-ROI)
+## Public Links
+- **Code Repository:** https://github.com/greenbrettmichael/vesuvius-3d-ink
+- **Public Model Weights (Auto-Downloaded by Default):** https://huggingface.co/brettmichaelgreen/vesuvius-3d-ink-wsm-peel
+
+## Reproduce via Docker (Whole Volume or z-ROI — Auto-Downloads Weights from HuggingFace)
 ```bash
 docker build -f docker/Dockerfile -t vesuvius-3d-ink:submission .
 
 docker run --rm --gpus all \
-  -v "$PWD/runs:/app/runs:ro" \
   -v /data/scrolls:/data/scrolls:ro \
   -v "$PWD/submission_out:/app/submission_out" \
   vesuvius-3d-ink:submission volume \
   --input-zarr /data/scrolls/PHerc0211.zarr \
   --output-zarr /app/submission_out/PHerc0211_ink3d.ome.zarr \
-  --z-start 12688 --z-end 19032 \
-  --wsm-signed-head-ckpt runs/phase16a_wsm_v2_signed_fiber_head_v2/best.pt \
-  --readers runs/phase19b_argus_peel_v2/argus_peel_best.pth --readers reader-v4 --readers reader-v3 \
-  --reader-weights 0.45 --reader-weights 0.3 --reader-weights 0.25 \
-  --rot180-tta mean
+  --z-start 12688 --z-end 19032
 ```
 
-## Reproduce Natively (`uv` — Whole Volume or z-ROI)
+## Reproduce Natively (`uv` — Whole Volume or z-ROI — Auto-Downloads Weights from HuggingFace)
 ```bash
 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run python scripts/predict_volume.py \
   --input-zarr /path/to/PHerc0211.zarr \
   --output-zarr submission_out/PHerc0211_ink3d.ome.zarr \
-  --z-start 12688 --z-end 19032 \
-  --wsm-signed-head-ckpt runs/phase16a_wsm_v2_signed_fiber_head_v2/best.pt \
-  --readers runs/phase19b_argus_peel_v2/argus_peel_best.pth --readers reader-v4 --readers reader-v3 \
-  --reader-weights 0.45 --reader-weights 0.3 --reader-weights 0.25 \
-  --rot180-tta mean
+  --z-start 12688 --z-end 19032
 ```
+
+*(By default, `scripts/predict_volume.py` uses local checkpoints under `runs/` if present, and otherwise automatically downloads `wsm_signed_fiber_head_v2.pt` and `argus_peel_v2.pth` from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel` along with the upstream cleared weights.)*
 
 See also:
 - `submission/WRITEUP.md` — Concise method write-up & recommended 3-voxel recto rendering slab thickness.

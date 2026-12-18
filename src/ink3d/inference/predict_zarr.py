@@ -954,8 +954,19 @@ def stream_volume_inference_to_ome_zarr(
     return prov
 
 
-def _resolve_checkpoint_path(spec: str, hf_weights_repo: str | None = None) -> str:
-    """Resolve a local checkpoint path or optionally download it from a public HF weights repo."""
+DEFAULT_HF_WEIGHTS_REPO = "brettmichaelgreen/vesuvius-3d-ink-wsm-peel"
+HF_WEIGHTS_FILENAME_MAP: dict[str, str] = {
+    "best.pt": "wsm_signed_fiber_head_v2.pt",
+    "wsm_signed_fiber_head_v2.pt": "wsm_signed_fiber_head_v2.pt",
+    "argus_peel_best.pth": "argus_peel_v2.pth",
+    "argus_peel_v2.pth": "argus_peel_v2.pth",
+}
+
+
+def _resolve_checkpoint_path(
+    spec: str, hf_weights_repo: str | None = DEFAULT_HF_WEIGHTS_REPO
+) -> str:
+    """Resolve a local checkpoint path or auto-download it from the public HF weights repo."""
     from ink3d.inference.incrop_sheet_peel import READER_REGISTRY
 
     if spec in READER_REGISTRY:
@@ -966,7 +977,8 @@ def _resolve_checkpoint_path(spec: str, hf_weights_repo: str | None = None) -> s
     if hf_weights_repo:
         from huggingface_hub import hf_hub_download
 
-        return hf_hub_download(hf_weights_repo, p.name)
+        hf_filename = HF_WEIGHTS_FILENAME_MAP.get(p.name, p.name)
+        return hf_hub_download(hf_weights_repo, hf_filename)
     raise FileNotFoundError(
         f"Checkpoint '{spec}' not found locally and no --hf-weights-repo provided for auto-download."
     )
@@ -1000,7 +1012,8 @@ def volume(
     ),
     reader_weights: list[float] = typer.Option([0.45, 0.30, 0.25], help="Per-reader ensemble weights."),
     hf_weights_repo: str | None = typer.Option(
-        None, help="Optional HuggingFace repo ID for auto-downloading custom checkpoints if not present locally."
+        DEFAULT_HF_WEIGHTS_REPO,
+        help="HuggingFace repo ID for auto-downloading custom checkpoints when not present locally.",
     ),
     rot180_tta: str = typer.Option("mean", help="Blur-free 180-deg TTA mode: off, mean, rms, max."),
     dog_alpha: float = typer.Option(0.35, help="Pure-math 3D DoG sharpening blend."),
