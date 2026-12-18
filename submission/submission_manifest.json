@@ -1,0 +1,593 @@
+{
+  "schema_version": "vesuvius-3d-ink-submission-v1",
+  "generated_at_utc": "2026-12-18T01:20:08.175786+00:00",
+  "git": {
+    "commit": "94c972ad8ff690234b1d8d204452b5b1d961da8b",
+    "dirty": true
+  },
+  "inference_spec": {
+    "surface_mode": "wsm_v2",
+    "crop_size_max_vox": 256,
+    "crop_size_max_mm": 2.5,
+    "overlap_vox": 64,
+    "zero_mesh": true,
+    "zero_segmentation": true,
+    "zero_umbilicus": true,
+    "single_weights_across_all_scrolls": true,
+    "dog_alpha": 0.35,
+    "phase_link_tol": 0.42,
+    "fiber_link_weight": 0.45,
+    "enable_verso_flip_recovery": true,
+    "rot180_tta": "mean",
+    "reader_weights": [
+      0.45,
+      0.3,
+      0.25
+    ]
+  },
+  "checkpoints": {
+    "wsm_v2_upstream": {
+      "hf_repo": "scrollprize/winding_surface_model_v2",
+      "clearance": "ALLOWED_COMPLIANT (bruniss Dec 15, 2026 Discord clearance; standalone zero-villa loader)"
+    },
+    "wsm_signed_head": {
+      "kind": "local_checkpoint",
+      "path": "runs/phase16a_wsm_v2_signed_fiber_head_v2/best.pt",
+      "size_bytes": 5476297,
+      "sha256": "bd773da76cddda6dd4c656fbede2dce454ad6db2142c4e3b3108fb5111388348",
+      "compliance_base_repo": null,
+      "pu_floor": null,
+      "description": null
+    },
+    "readers": [
+      {
+        "kind": "local_checkpoint",
+        "path": "runs/phase19b_argus_peel_v2/argus_peel_best.pth",
+        "size_bytes": 138390367,
+        "sha256": "a53fd0d9753fd7fa24f6317042ed614824169d4f0fb658409e2bfebf5ff5fbd1",
+        "compliance_base_repo": "sgoutteb/argus-v3-rot",
+        "pu_floor": 0.0,
+        "description": "Phase 16B/17A peel-matched D4-invariant fine-tune from sgoutteb/argus-v3-rot (ep=5)"
+      },
+      {
+        "kind": "hf_cleared_reader",
+        "name": "reader-v4",
+        "path": "hf://domenicor046/reader-v4/reader-v4.pth",
+        "compliance_base_repo": "domenicor046/reader-v4",
+        "revision": null,
+        "pu_floor": 0.25,
+        "size_bytes": 138383307,
+        "sha256": "d3bf96b910916d0a9653aaaf11d6033cbc17b3db32c0130a56084917fab8fecb",
+        "description": "Cleared HF reader reader-v4 (domenicor046/reader-v4/reader-v4.pth)"
+      },
+      {
+        "kind": "hf_cleared_reader",
+        "name": "reader-v3",
+        "path": "hf://domenicor046/reader-v3/reader-v3.pth",
+        "compliance_base_repo": "domenicor046/reader-v3",
+        "revision": null,
+        "pu_floor": 0.0,
+        "size_bytes": 138379659,
+        "sha256": "ea405417450abd8ace1b8ff79ebce3adb646c5e48ab95da46844d77efe984d8a",
+        "description": "Cleared HF reader reader-v3 (domenicor046/reader-v3/reader-v3.pth)"
+      }
+    ]
+  },
+  "training_compliance_audit": {
+    "manifest_files": 15,
+    "total_logged_crops": 8625,
+    "reserved_violations": 0
+  },
+  "verified_ome_zarr_outputs": [
+    {
+      "scroll": "PHerc0125",
+      "path": "runs/phase19_multiline_3scroll/PHerc0125/pred_wsm_v2.ome.zarr",
+      "shape_zyx": [
+        790,
+        720,
+        1183
+      ],
+      "dtype": "uint8",
+      "crop_zyx": [
+        256,
+        256,
+        256
+      ],
+      "crop_max_side_mm": 2.3967,
+      "requested_bbox_zyx": [
+        11137,
+        11927,
+        3646,
+        4366,
+        2754,
+        3937
+      ],
+      "surface_mode": "wsm_v2",
+      "readers": [
+        "runs/phase19b_argus_peel_v2/argus_peel_best.pth",
+        "reader-v4",
+        "reader-v3"
+      ],
+      "rot180_tta": "mean",
+      "p99": null,
+      "frac_gt_050": null,
+      "zattrs_sha256": "7ced53bd01d9cf94044eb91c2deef4d24d137ab377e58632ef99a367bb91fdd9"
+    },
+    {
+      "scroll": "PHerc0358",
+      "path": "runs/phase19_multiline_3scroll/PHerc0358/pred_wsm_v2.ome.zarr",
+      "shape_zyx": [
+        1104,
+        448,
+        1263
+      ],
+      "dtype": "uint8",
+      "crop_zyx": [
+        256,
+        256,
+        256
+      ],
+      "crop_max_side_mm": 2.3967,
+      "requested_bbox_zyx": [
+        4174,
+        5278,
+        5435,
+        5883,
+        4331,
+        5594
+      ],
+      "surface_mode": "wsm_v2",
+      "readers": [
+        "runs/phase19b_argus_peel_v2/argus_peel_best.pth",
+        "reader-v4",
+        "reader-v3"
+      ],
+      "rot180_tta": "mean",
+      "p99": null,
+      "frac_gt_050": null,
+      "zattrs_sha256": "25e4163d63e32aff720613f91e494eb8960e2b2b2f2454116dc83b9282080984"
+    },
+    {
+      "scroll": "PHerc1545",
+      "path": "runs/phase19_multiline_3scroll/PHerc1545/pred_wsm_v2.ome.zarr",
+      "shape_zyx": [
+        789,
+        595,
+        1647
+      ],
+      "dtype": "uint8",
+      "crop_zyx": [
+        256,
+        256,
+        256
+      ],
+      "crop_max_side_mm": 2.3967,
+      "requested_bbox_zyx": [
+        11168,
+        11957,
+        2883,
+        3478,
+        3094,
+        4741
+      ],
+      "surface_mode": "wsm_v2",
+      "readers": [
+        "runs/phase19b_argus_peel_v2/argus_peel_best.pth",
+        "reader-v4",
+        "reader-v3"
+      ],
+      "rot180_tta": "mean",
+      "p99": null,
+      "frac_gt_050": null,
+      "zattrs_sha256": "947c2d761c929f7ab94b3f84aa7ce28399b3f028e9466e3c8d1ce4463706ae23"
+    },
+    {
+      "scroll": "PHerc0125",
+      "path": "runs/phase18_multiline_6scroll/PHerc0125/pred_wsm_v2.ome.zarr",
+      "shape_zyx": [
+        790,
+        720,
+        1183
+      ],
+      "dtype": "uint8",
+      "crop_zyx": [
+        256,
+        256,
+        256
+      ],
+      "crop_max_side_mm": 2.3967,
+      "requested_bbox_zyx": [
+        11137,
+        11927,
+        3646,
+        4366,
+        2754,
+        3937
+      ],
+      "surface_mode": "wsm_v2",
+      "readers": [
+        "runs/phase16b_argus_peel_v1/argus_peel_best.pth",
+        "reader-v4",
+        "reader-v3"
+      ],
+      "rot180_tta": "mean",
+      "p99": null,
+      "frac_gt_050": null,
+      "zattrs_sha256": "e1f2133f95d4d2af3c142757a5e7bb9ca14eecc65ba75a68c386a5e7b8a7e8ac"
+    },
+    {
+      "scroll": "PHerc0211",
+      "path": "runs/phase18_multiline_6scroll/PHerc0211/pred_wsm_v2.ome.zarr",
+      "shape_zyx": [
+        1140,
+        759,
+        1487
+      ],
+      "dtype": "uint8",
+      "crop_zyx": [
+        256,
+        256,
+        256
+      ],
+      "crop_max_side_mm": 2.3967,
+      "requested_bbox_zyx": [
+        7580,
+        8720,
+        3309,
+        4068,
+        2516,
+        4003
+      ],
+      "surface_mode": "wsm_v2",
+      "readers": [
+        "runs/phase16b_argus_peel_v1/argus_peel_best.pth",
+        "reader-v4",
+        "reader-v3"
+      ],
+      "rot180_tta": "mean",
+      "p99": null,
+      "frac_gt_050": null,
+      "zattrs_sha256": "045ea8488e9f52be92b3497a7ac9c6c4a7011b89c8fd9ae368d07ef6924d230f"
+    },
+    {
+      "scroll": "PHerc0358",
+      "path": "runs/phase18_multiline_6scroll/PHerc0358/pred_wsm_v2.ome.zarr",
+      "shape_zyx": [
+        1104,
+        448,
+        1263
+      ],
+      "dtype": "uint8",
+      "crop_zyx": [
+        256,
+        256,
+        256
+      ],
+      "crop_max_side_mm": 2.3967,
+      "requested_bbox_zyx": [
+        4174,
+        5278,
+        5435,
+        5883,
+        4331,
+        5594
+      ],
+      "surface_mode": "wsm_v2",
+      "readers": [
+        "runs/phase16b_argus_peel_v1/argus_peel_best.pth",
+        "reader-v4",
+        "reader-v3"
+      ],
+      "rot180_tta": "mean",
+      "p99": null,
+      "frac_gt_050": null,
+      "zattrs_sha256": "003fabc57a1db3917a4decc655c3200925f3de6a97ac505ccaf1e20174259a00"
+    },
+    {
+      "scroll": "PHerc0826",
+      "path": "runs/phase18_multiline_6scroll/PHerc0826/pred_wsm_v2.ome.zarr",
+      "shape_zyx": [
+        904,
+        567,
+        1579
+      ],
+      "dtype": "uint8",
+      "crop_zyx": [
+        256,
+        256,
+        256
+      ],
+      "crop_max_side_mm": 2.3967,
+      "requested_bbox_zyx": [
+        2258,
+        3162,
+        5149,
+        5716,
+        4843,
+        6422
+      ],
+      "surface_mode": "wsm_v2",
+      "readers": [
+        "runs/phase16b_argus_peel_v1/argus_peel_best.pth",
+        "reader-v4",
+        "reader-v3"
+      ],
+      "rot180_tta": "mean",
+      "p99": null,
+      "frac_gt_050": null,
+      "zattrs_sha256": "78f23279e4ccaa60bfce8c7e1e9125521adcb03b8823493cf55999817ddc1ba0"
+    },
+    {
+      "scroll": "PHerc1447",
+      "path": "runs/phase18_multiline_6scroll/PHerc1447/pred_wsm_v2.ome.zarr",
+      "shape_zyx": [
+        1099,
+        648,
+        1507
+      ],
+      "dtype": "uint8",
+      "crop_zyx": [
+        256,
+        256,
+        256
+      ],
+      "crop_max_side_mm": 2.2118,
+      "requested_bbox_zyx": [
+        13080,
+        14179,
+        2275,
+        2923,
+        2668,
+        4175
+      ],
+      "surface_mode": "wsm_v2",
+      "readers": [
+        "runs/phase16b_argus_peel_v1/argus_peel_best.pth",
+        "reader-v4",
+        "reader-v3"
+      ],
+      "rot180_tta": "mean",
+      "p99": null,
+      "frac_gt_050": null,
+      "zattrs_sha256": "9bc2e25146b9a59fedb6c8b1bf152ecc6720779c5115127d7d9f21e11c30ecd3"
+    },
+    {
+      "scroll": "PHerc1545",
+      "path": "runs/phase18_multiline_6scroll/PHerc1545/pred_wsm_v2.ome.zarr",
+      "shape_zyx": [
+        789,
+        595,
+        1647
+      ],
+      "dtype": "uint8",
+      "crop_zyx": [
+        256,
+        256,
+        256
+      ],
+      "crop_max_side_mm": 2.3967,
+      "requested_bbox_zyx": [
+        11168,
+        11957,
+        2883,
+        3478,
+        3094,
+        4741
+      ],
+      "surface_mode": "wsm_v2",
+      "readers": [
+        "runs/phase16b_argus_peel_v1/argus_peel_best.pth",
+        "reader-v4",
+        "reader-v3"
+      ],
+      "rot180_tta": "mean",
+      "p99": null,
+      "frac_gt_050": null,
+      "zattrs_sha256": "29cce185bc10955cd3a3b9fe47e085e309539f2504575646315c2167e9d01d93"
+    },
+    {
+      "scroll": "PHerc0800",
+      "path": "runs/phase17b_gp_prod_20mm/PHerc0800_blank/pred_wsm_v2.ome.zarr",
+      "shape_zyx": [
+        420,
+        2013,
+        622
+      ],
+      "dtype": "uint8",
+      "crop_zyx": [
+        256,
+        256,
+        256
+      ],
+      "crop_max_side_mm": 2.2118,
+      "requested_bbox_zyx": [
+        15049,
+        15469,
+        4433,
+        6446,
+        2207,
+        2829
+      ],
+      "surface_mode": "wsm_v2",
+      "readers": [
+        "runs/phase16b_argus_peel_v1/argus_peel_best.pth",
+        "reader-v4",
+        "reader-v3"
+      ],
+      "rot180_tta": "mean",
+      "p99": 0.28928032517433167,
+      "frac_gt_050": 0.0022085961994243054,
+      "zattrs_sha256": "75a56afc91e7b31bfa9ec352eca87fcc7272b7e261d605278a0273c9e5fdcf48"
+    },
+    {
+      "scroll": "PHerc0826",
+      "path": "runs/phase17b_gp_prod_20mm/PHerc0826/pred_wsm_v2.ome.zarr",
+      "shape_zyx": [
+        416,
+        278,
+        2091
+      ],
+      "dtype": "uint8",
+      "crop_zyx": [
+        256,
+        256,
+        256
+      ],
+      "crop_max_side_mm": 2.3967,
+      "requested_bbox_zyx": [
+        1505,
+        1921,
+        3328,
+        3606,
+        3615,
+        5706
+      ],
+      "surface_mode": "wsm_v2",
+      "readers": [
+        "runs/phase16b_argus_peel_v1/argus_peel_best.pth",
+        "reader-v4",
+        "reader-v3"
+      ],
+      "rot180_tta": "mean",
+      "p99": 0.3378749489784241,
+      "frac_gt_050": 0.0033395877382632025,
+      "zattrs_sha256": "27dafa036fd802ff425460941336009161c31edf3ff088251671b472a4a28213"
+    },
+    {
+      "scroll": "PHerc1203",
+      "path": "runs/phase17b_gp_prod_20mm/PHerc1203/pred_wsm_v2.ome.zarr",
+      "shape_zyx": [
+        394,
+        312,
+        2032
+      ],
+      "dtype": "uint8",
+      "crop_zyx": [
+        256,
+        256,
+        256
+      ],
+      "crop_max_side_mm": 2.3967,
+      "requested_bbox_zyx": [
+        6964,
+        7358,
+        4202,
+        4514,
+        2224,
+        4256
+      ],
+      "surface_mode": "wsm_v2",
+      "readers": [
+        "runs/phase16b_argus_peel_v1/argus_peel_best.pth",
+        "reader-v4",
+        "reader-v3"
+      ],
+      "rot180_tta": "mean",
+      "p99": 0.27908462285995483,
+      "frac_gt_050": 0.0021708861841923215,
+      "zattrs_sha256": "edd96ea8a5ba8258f20d76ef854634dd4fe67a0194a2bc8c00a5a9c2b9b40433"
+    },
+    {
+      "scroll": "PHerc1218",
+      "path": "runs/phase17b_gp_prod_20mm/PHerc1218/pred_wsm_v2.ome.zarr",
+      "shape_zyx": [
+        433,
+        625,
+        2020
+      ],
+      "dtype": "uint8",
+      "crop_zyx": [
+        256,
+        256,
+        256
+      ],
+      "crop_max_side_mm": 2.2118,
+      "requested_bbox_zyx": [
+        14440,
+        14873,
+        4235,
+        4860,
+        3512,
+        5532
+      ],
+      "surface_mode": "wsm_v2",
+      "readers": [
+        "runs/phase16b_argus_peel_v1/argus_peel_best.pth",
+        "reader-v4",
+        "reader-v3"
+      ],
+      "rot180_tta": "mean",
+      "p99": 0.24857847392559052,
+      "frac_gt_050": 0.0011972944915738686,
+      "zattrs_sha256": "b0deb7decddb8bc584da484ad5001e33a702d6be97af7fde83506a7d7a896772"
+    },
+    {
+      "scroll": "PHerc1545",
+      "path": "runs/phase17b_gp_prod_20mm/PHerc1545/pred_wsm_v2.ome.zarr",
+      "shape_zyx": [
+        419,
+        534,
+        1533
+      ],
+      "dtype": "uint8",
+      "crop_zyx": [
+        256,
+        256,
+        256
+      ],
+      "crop_max_side_mm": 2.3967,
+      "requested_bbox_zyx": [
+        9158,
+        9577,
+        3400,
+        3934,
+        3045,
+        4578
+      ],
+      "surface_mode": "wsm_v2",
+      "readers": [
+        "runs/phase16b_argus_peel_v1/argus_peel_best.pth",
+        "reader-v4",
+        "reader-v3"
+      ],
+      "rot180_tta": null,
+      "p99": 0.3600137531757355,
+      "frac_gt_050": 0.0054648358398244066,
+      "zattrs_sha256": "cd0b08546b5b2d4f8e11ea597aef30a318d2c70d6ddd6f31194f5b75e8ceee4a"
+    },
+    {
+      "scroll": "PHerc0211",
+      "path": "runs/phase15c_gp_25mm_wsm_v2/PHerc0211/pred_wsm_v2.ome.zarr",
+      "shape_zyx": [
+        565,
+        730,
+        1341
+      ],
+      "dtype": "uint8",
+      "crop_zyx": [
+        256,
+        256,
+        256
+      ],
+      "crop_max_side_mm": 2.3967,
+      "requested_bbox_zyx": [
+        7742,
+        8307,
+        3367,
+        4097,
+        2517,
+        3858
+      ],
+      "surface_mode": "wsm_v2",
+      "readers": [
+        "argus-v3-rot",
+        "reader-v4",
+        "reader-v3"
+      ],
+      "rot180_tta": null,
+      "p99": 0.43756550550460815,
+      "frac_gt_050": 0.007062180677855874,
+      "zattrs_sha256": "2d5976c35e1dceaba953c3df2efb60e18e93cfa4952cb52b1f8d8ba540caa397"
+    }
+  ]
+}

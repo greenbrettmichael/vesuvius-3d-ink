@@ -1,0 +1,185 @@
+{
+  "schema_version": "1.0.0",
+  "audited_at_utc": "2026-12-06T17:46:45.717778+00:00",
+  "policy": "ALLOWLIST_ONLY \u2014 Any external checkpoint with unpublished or potentially overlapping training scrolls is BLOCKED for training/distillation/pseudo-labeling.",
+  "checkpoints": {
+    "scrollprize/dinovol_ps8_9.6um_101626": {
+      "status": "ALLOWED_EXEMPT",
+      "reason": "Official DINOVOL checkpoint on huggingface.co/scrollprize \u2014 explicitly exempted by 3D Ink Detection Prize rules.",
+      "url": "https://huggingface.co/scrollprize/dinovol_ps8_9.6um_101626"
+    },
+    "scrollprize/dinovol_8um_ps192_102126": {
+      "status": "ALLOWED_EXEMPT",
+      "reason": "Official DINOVOL checkpoint on huggingface.co/scrollprize \u2014 explicitly exempted by 3D Ink Detection Prize rules.",
+      "url": "https://huggingface.co/scrollprize/dinovol_8um_ps192_102126"
+    },
+    "scrollprize/g256_compassrope_qknorm_step_781000": {
+      "status": "ALLOWED_EXEMPT",
+      "reason": "Official DINOVOL collection checkpoint on huggingface.co/scrollprize \u2014 explicitly exempted by 3D Ink Detection Prize rules.",
+      "url": "https://huggingface.co/scrollprize/g256_compassrope_qknorm_step_781000"
+    },
+    "scrollprize/dinovol_v2_ps8_with_paris4_352500": {
+      "status": "ALLOWED_EXEMPT",
+      "reason": "Official DINOVOL checkpoint on huggingface.co/scrollprize \u2014 explicitly exempted by 3D Ink Detection Prize rules.",
+      "url": "https://huggingface.co/scrollprize/dinovol_v2_ps8_with_paris4_352500"
+    },
+    "scrollprize/dinovol_v2_ps8_supcon3class_step362500": {
+      "status": "ALLOWED_EXEMPT",
+      "reason": "Official DINOVOL checkpoint on huggingface.co/scrollprize \u2014 explicitly exempted by 3D Ink Detection Prize rules.",
+      "url": "https://huggingface.co/scrollprize/dinovol_v2_ps8_supcon3class_step362500"
+    },
+    "scrollprize/surface_recto_3dunet": {
+      "status": "ALLOWED_COMPLIANT",
+      "training_scrolls": [
+        "PHerc0139",
+        "PHerc1667",
+        "PHerc0343P",
+        "PHerc0500P2",
+        "MAN_Bp"
+      ],
+      "gp_overlap": false,
+      "reason": "Model card enumerates exact training scrolls; zero overlap with the 13 Grand Prize volumes.",
+      "url": "https://huggingface.co/scrollprize/surface_recto_3dunet"
+    },
+    "scrollprize/ink_9um": {
+      "status": "ALLOWED_COMPLIANT",
+      "training_scrolls": [
+        "PHerc0139",
+        "PHerc1667",
+        "PHercParis4",
+        "PHerc0814"
+      ],
+      "gp_overlap": false,
+      "reason": "Model card enumerates exact 24 pooled + 5 native segments across 4 non-GP scrolls.",
+      "url": "https://huggingface.co/scrollprize/ink_9um"
+    },
+    "domenicor046/reader-v4": {
+      "status": "ALLOWED_COMPLIANT",
+      "training_scrolls": [
+        "PHerc0139",
+        "PHerc1667",
+        "PHercParis4",
+        "PHerc0814",
+        "PHerc0841",
+        "PHerc0500P2",
+        "PHerc0009B"
+      ],
+      "gp_overlap": false,
+      "reason": "MIT 2.5D PU-trained thin-stroke teacher explicitly cleared for 3D Ink Detection Prize teacher distillation by pmh47 (Dec 2 & Dec 7, 2026 rulings); strictly non-GP training scrolls.",
+      "url": "https://huggingface.co/domenicor046/reader-v4"
+    },
+    "domenicor046/reader-v3": {
+      "status": "ALLOWED_COMPLIANT",
+      "training_scrolls": [
+        "PHerc0139",
+        "PHerc1667",
+        "PHercParis4",
+        "PHerc0814",
+        "PHerc0841",
+        "PHerc0500P2",
+        "PHerc0009B"
+      ],
+      "gp_overlap": false,
+      "reason": "MIT 2.5D full-mask 9 um teacher explicitly cleared for 3D Ink Detection Prize teacher distillation by pmh47 (Dec 2 & Dec 7, 2026 rulings); strictly non-GP training scrolls.",
+      "url": "https://huggingface.co/domenicor046/reader-v3"
+    },
+    "Qualzz20/ATLAS-15k@fabd0c5[3DINK_PRIZE_ALLOWED]": {
+      "status": "ALLOWED_COMPLIANT",
+      "gp_overlap": false,
+      "reason": "MIT recto surface patch dataset filtered strictly to 3DINK_PRIZE_ALLOWED==true (12,868 patches outside reserved top-1/3 GP regions), double-verified per-cube by ComplianceGuard with 256-vox safety buffer.",
+      "url": "https://huggingface.co/datasets/Qualzz20/ATLAS-15k/tree/fabd0c5496d5584a5f4c5783ee60d471198e182f"
+    },
+    "Qualzz20/atlas-mini-h-3d-ink-prize": {
+      "status": "ALLOWED_COMPLIANT",
+      "gp_overlap": false,
+      "reason": "MIT 3D recto surface model trained strictly on ATLAS-15k --3dink-prize-only (fabd0c5) + exempt scrollprize/g256_compassrope_qknorm_step_781000.",
+      "url": "https://huggingface.co/Qualzz20/atlas-mini-h-3d-ink-prize"
+    },
+    "AlexSychovUN/atlas-mini-h-allowed": {
+      "status": "ALLOWED_COMPLIANT",
+      "revision": "0a1df90a37f9c93fb75cebde00498dd961ba8b25",
+      "gp_overlap": false,
+      "reason": "MIT 3D recto surface model retrained strictly on the 12,868 3DINK_PRIZE_ALLOWED patches of ATLAS-15k@fabd0c5 outside reserved top-1/3 GP regions + exempt scrollprize/g256_compassrope_qknorm_step_781000 (0.985 found / 0.058 merge / 0.846 dice).",
+      "url": "https://huggingface.co/AlexSychovUN/atlas-mini-h-allowed"
+    },
+    "scrollprize/winding_surface_model_v2": {
+      "status": "ALLOWED_COMPLIANT",
+      "gp_overlap": false,
+      "reason": "Official ScrollPrize core-team winding/phase surface model (wsm_v2_ckpt_025000.pt, AtlasV9Model + PooledPhasorHead on exempt DINOvol backbone) explicitly confirmed fully 3D Ink Prize compatible by bruniss (Dec 15, 2026, DC-1582437258244526091); zero reserved top-1/3 GP overlap.",
+      "url": "https://huggingface.co/scrollprize/winding_surface_model_v2"
+    },
+    "ruiconte/argus-v3": {
+      "status": "ALLOWED_COMPLIANT",
+      "revision": "dc8eaad65adda3722a8c57d93fb5cb98811e845b",
+      "gp_overlap": false,
+      "reason": "MIT 2.5D 9 um ink reader explicitly cleared for 3D Ink Detection Prize inference, initialization, and distillation by pmh47 (Dec 14, 2026 ruling, DC-1582140443775475856).",
+      "url": "https://huggingface.co/ruiconte/argus-v3"
+    },
+    "sgoutteb/argus-v3-rot": {
+      "status": "ALLOWED_COMPLIANT",
+      "training_scrolls": [
+        "PHerc0306B",
+        "PHerc0175A",
+        "PHerc0483B",
+        "PHerc0846B"
+      ],
+      "gp_overlap": false,
+      "reason": "MIT rotation-invariant self-distilled fine-tune of pmh47-cleared ruiconte/argus-v3 trained strictly on 5 non-GP unlabeled surface renders (PHerc0306B, PHerc0175A, 2x PHerc0483B, PHerc0846B); zero GP scroll training overlap (Dec 15, 2026, DC-1582295204273332224).",
+      "url": "https://huggingface.co/sgoutteb/argus-v3-rot"
+    },
+    "JasonW25/Scroll-Super-Resolution@r7_clean": {
+      "status": "ALLOWED_COMPLIANT",
+      "training_scrolls": [
+        "PHerc0139",
+        "PHerc0814",
+        "PHerc0841",
+        "PHerc0009B"
+      ],
+      "gp_overlap": false,
+      "reason": "MIT 2x 3D CT super-resolution model (weights/r7_clean.pt, 3.30M params) trained strictly on 4 non-GP scrolls (zero overlap with the 13 Grand Prize volumes).",
+      "url": "https://github.com/JasonW25/Scroll-Super-Resolution"
+    },
+    "scrollprize/ink_3d_dino_guided": {
+      "status": "ALLOWED_COMPLIANT",
+      "training_scrolls": [
+        "PHercParis4",
+        "PHerc0139",
+        "PHerc0500P2",
+        "PHerc0814",
+        "PHerc0841",
+        "PHerc1667",
+        "MAN5",
+        "PHerc0009B"
+      ],
+      "gp_overlap": false,
+      "reason": "Model card & arXiv:2606.29085 enumerate exact 8 non-GP training scrolls + exempt DINOVOL guidance.",
+      "url": "https://huggingface.co/scrollprize/ink_3d_dino_guided"
+    },
+    "scrollprize/fiber_hz_vt": {
+      "status": "ALLOWED_COMPLIANT",
+      "training_scrolls": [
+        "PHercParis4",
+        "Scroll2",
+        "Scroll3",
+        "Scroll4"
+      ],
+      "gp_overlap": false,
+      "reason": "Trained on legacy 7.91 um Diamond Light Source fiber skeletons (non-GP scrolls).",
+      "url": "https://huggingface.co/scrollprize/fiber_hz_vt"
+    },
+    "scrollprize/hecate": {
+      "status": "BLOCKED_UNKNOWN_PROVENANCE",
+      "training_scrolls": null,
+      "gp_overlap": "UNKNOWN",
+      "reason": "Exact weak-3D teacher scroll list is unpublished (flagged unknown in inkbench). Excluded to guarantee zero reserved-data risk.",
+      "url": "https://huggingface.co/scrollprize/hecate"
+    },
+    "scrollprize/surface_m7_nnunet": {
+      "status": "BLOCKED_UNKNOWN_PROVENANCE",
+      "training_scrolls": null,
+      "gp_overlap": "UNKNOWN",
+      "reason": "Kaggle Dataset100_VesuviusSurface (786 volumes) does not publish a complete PHerc scroll mapping. Use surface_recto_3dunet instead.",
+      "url": "https://huggingface.co/scrollprize/surface_m7_nnunet"
+    }
+  }
+}

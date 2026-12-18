@@ -1,0 +1,151 @@
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import numpy as np
+import pytest
+from typer.testing import CliRunner
+
+from ink3d.compliance.guard import ComplianceGuard
+from ink3d.inference.predict_zarr import (
+    app as predict_app,
+    open_input_zarr_array,
+    read_ome_zarr_u8,
+    run_tiled_inference_array,
+    stream_volume_inference_to_ome_zarr,
+    write_ome_zarr_u8,
+)
+import scripts.build_submission_bundle as bsb
+
+
+def test_predict_zarr_run_and_volume_cli_registered():
+    runner = CliRunner()
+    for cmd in ("run", "volume"):
+        res = runner.invoke(predict_app, [cmd, "--help"], env={"COLUMNS": "200", "NO_COLOR": "1"})
+        assert res.exit_code == 0
+        plain = re.sub(r"\x1b\[[0-9;]*m", "", res.stdout)
+        assert "--wsm-signed-head-ckpt" in plain
+        assert "--rot180-tta" in plain
+        if cmd == "volume":
+            assert "--input-zarr" in plain
+            assert "--z-start" in plain
+            assert "--z-end" in plain
+
+
+def test_streaming_volume_inference_bit_exact_ram_and_disk_ring(tmp_path: Path):
+    rng = np.random.default_rng(123)
+    vol_u8 = rng.integers(10, 240, size=(112, 96, 88), dtype=np.uint8)
+    in_zarr = tmp_path / "input.ome.zarr"
+    write_ome_zarr_u8(in_zarr, vol_u8, voxel_size_um=9.362)
+
+    # Confirm open_input_zarr_array auto-infers voxel_size_um from .zattrs
+    arr, vox_um = open_input_zarr_array(in_zarr, level=0)
+    assert vox_um == pytest.approx(9.362, rel=1e-5)
+
+    # Non-trivial smooth per-crop predictor sensitive to tile boundaries
+    def _dummy_pred(crop: np.ndarray) -> np.ndarray:
+        c = crop.astype(np.float32) / 255.0
+        return np.clip(0.15 + 0.70 * c, 0.0, 1.0)
+
+    # Reference in-memory tiled inference on z-ROI [16:96, 8:88, 4:84]
+    sub = vol_u8[16:96, 8:88, 4:84]
+    ref = run_tiled_inference_array(
+        sub, _dummy_pred, voxel_size_um=9.362, crop_zyx=(64, 64, 64), overlap_zyx=(16, 16, 16)
+    )
+    ref_u8 = np.rint(np.clip(ref, 0.0, 1.0) * 255.0).astype(np.uint8)
+
+    # Test BOTH RAM ring and forced on-disk Zarr ring (max_ram_ring_mb=0)
+    for tag, max_mb in (("ram", 256), ("disk", 0)):
+        out_z = tmp_path / f"pred_{tag}.ome.zarr"
+        prov = stream_volume_inference_to_ome_zarr(
+            input_arr=arr,
+            output_zarr=out_z,
+            predictor=_dummy_pred,
+            voxel_size_um=9.362,
+            z_range=(16, 96),
+            y_range=(8, 88),
+            x_range=(4, 84),
+            crop_size=64,
+            overlap=16,
+            min_nonzero_frac=0.0,
+            max_ram_ring_mb=max_mb,
+        )
+        assert prov["used_disk_ring"] is (tag == "disk")
+        assert prov["strictly_incrop_zero_vol_stats"] is True
+        assert prov["zero_mesh_zero_umbilicus"] is True
+        pred_u8, meta = read_ome_zarr_u8(out_z)
+        assert pred_u8.shape == ref_u8.shape
+        assert int(np.abs(pred_u8.astype(int) - ref_u8.astype(int)).max()) == 0
+        # Verify exact OME-NGFF translation metadata matches ROI origin
+        trans = meta["multiscales"][0]["datasets"][0]["coordinateTransformations"][1]["translation"]
+        assert trans == pytest.approx([16 * 9.362, 8 * 9.362, 4 * 9.362], rel=1e-5)
+
+
+def test_streaming_volume_skips_empty_air_crops(tmp_path: Path):
+    vol = np.zeros((64, 64, 128), dtype=np.uint8)
+    vol[:, :, 64:] = 140
+    in_zarr = tmp_path / "half_empty.ome.zarr"
+    write_ome_zarr_u8(in_zarr, vol, voxel_size_um=9.362)
+    arr, _ = open_input_zarr_array(in_zarr)
+
+    calls = {"n": 0}
+
+    def _counting_pred(crop: np.ndarray) -> np.ndarray:
+        calls["n"] += 1
+        return np.full(crop.shape, 0.5, dtype=np.float32)
+
+    prov = stream_volume_inference_to_ome_zarr(
+        input_arr=arr,
+        output_zarr=tmp_path / "out_skip.ome.zarr",
+        predictor=_counting_pred,
+        voxel_size_um=9.362,
+        crop_size=64,
+        overlap=0,
+        min_nonzero_frac=0.01,
+    )
+    assert prov["total_tiles"] == 2
+    assert prov["tiles_skipped_empty"] == 1
+    assert prov["tiles_run"] == 1
+    assert calls["n"] == 1
+
+
+def test_audit_ome_zarr_outputs_enforces_crop_and_zero_mesh(tmp_path: Path):
+    good_dir = tmp_path / "good" / "pred.ome.zarr"
+    write_ome_zarr_u8(
+        good_dir,
+        np.zeros((8, 8, 8), dtype=np.uint8),
+        voxel_size_um=9.362,
+        extra_attrs={
+            "scroll": "PHerc0211",
+            "crop_zyx": [256, 256, 256],
+            "crop_max_side_mm": 2.3967,
+            "zero_mesh_zero_umbilicus": True,
+        },
+    )
+    recs = bsb.audit_ome_zarr_outputs([tmp_path / "good"])
+    assert len(recs) == 1
+    assert recs[0]["scroll"] == "PHerc0211"
+    assert recs[0]["zattrs_sha256"] is not None
+
+    bad_dir = tmp_path / "bad_fov" / "pred.ome.zarr"
+    write_ome_zarr_u8(
+        bad_dir,
+        np.zeros((8, 8, 8), dtype=np.uint8),
+        voxel_size_um=9.362,
+        extra_attrs={
+            "scroll": "PHerc0211",
+            "crop_max_side_mm": 3.10,
+            "zero_mesh_zero_umbilicus": True,
+        },
+    )
+    with pytest.raises(RuntimeError, match="exceeded 2.5 mm"):
+        bsb.audit_ome_zarr_outputs([tmp_path / "bad_fov"])
+
+
+def test_audit_training_manifests_passes_on_repo_manifests():
+    guard = ComplianceGuard()
+    res = bsb.audit_training_manifests(Path("compliance/manifests"), guard)
+    assert res["reserved_violations"] == 0
+    assert res["manifest_files"] >= 1
+    assert res["total_logged_crops"] >= 1

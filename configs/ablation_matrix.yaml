@@ -1,0 +1,90 @@
+# Declarative Data, Geometry & Architecture Ablation Matrix (L0 -> L5)
+# Every run enforces ComplianceGuard and writes an auditable training_manifest.jsonl.
+
+global:
+  seed: 42
+  canonical_spacing_um: 9.0
+  max_crop_mm: 2.5
+  ablation_crop_vox: 192      # 1.728 mm @ 9.0 um (fast iteration on RunPod)
+  final_crop_vox: 256         # 2.304 mm @ 9.0 um (max context under 2.5 mm rule)
+  eval_bleed_offsets: [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6]
+
+validation_suite:
+  loso_scrolls:
+    - PHerc0139
+    - PHerc1667
+    - PHercParis4
+    - PHerc0814
+  gp_lower_two_thirds_holdout:
+    # Strictly inside [0, safe_train_z_max), NEVER included in L5 pseudo-label training
+    - scroll: PHerc0211
+      segment: 20261028201525-crop1711-lines123-v9
+    - scroll: PHerc0800
+      segment: 20251028213516-auto_grown_20251028213516907
+    - scroll: PHerc1447
+      segment: 20250502180708-auto_grown_20250502160708188
+
+label_stages:
+  L0_native_9um:
+    description: "Native 9.362 um curated segments (PHerc0139) back-projected to 3-state 3D cubes."
+    sources: ["ink_9um_native"]
+    label_snapping: false
+    aux_geometry: false
+    bleed_penalty_weight: 0.0
+
+  L1_plus_pooled_2p4um:
+    description: "L0 + 4x pooled 2.4 um ink_9um segments across PHerc0139, 1667, Paris4, 0814."
+    sources: ["ink_9um_native", "ink_9um_pooled"]
+    label_snapping: false
+    aux_geometry: false
+    bleed_penalty_weight: 0.0
+
+  L2_plus_full_snapped_3d:
+    description: "L1 + all compliant ink-labels scrolls back-projected with normal-aligned 3D recto snapping."
+    sources: ["ink_9um_native", "ink_9um_pooled", "ink_labels_compliant_snapped"]
+    label_snapping: true
+    aux_geometry: false
+    bleed_penalty_weight: 0.0
+
+  L3_plus_physics_bridge_and_distill:
+    description: "L2 + physics-matched 2.4->9um PSF/phase/haze augs + compliant ink_3d_dino_guided cross-res distillation."
+    sources: ["ink_9um_native", "ink_9um_pooled", "ink_labels_compliant_snapped", "cross_res_distill_compliant"]
+    allowed_teachers: ["scrollprize/ink_3d_dino_guided", "scrollprize/ink_9um"]
+    physics_augs: true
+    label_snapping: true
+    aux_geometry: false
+    bleed_penalty_weight: 0.0
+
+  L4_plus_multitask_geom_and_bleed:
+    description: "L3 + Multi-task Direction A heads (recto SDF + oriented normal + fibers) + off-recto bleed penalty."
+    sources: ["ink_9um_native", "ink_9um_pooled", "ink_labels_compliant_snapped", "cross_res_distill_compliant"]
+    geometry_teachers: ["scrollprize/surface_recto_3dunet", "scrollprize/fiber_hz_vt"]
+    physics_augs: true
+    label_snapping: true
+    aux_geometry: true
+    bleed_penalty_weight: 0.25
+
+  L5_plus_agent_gp_lower23:
+    description: "L4 + Frontier-agent-harvested, vision-verified, 3D-snapped pseudo-labels strictly from GP lower 2/3."
+    sources:
+      - "ink_9um_native"
+      - "ink_9um_pooled"
+      - "ink_labels_compliant_snapped"
+      - "cross_res_distill_compliant"
+      - "agent_gp_lower23_verified"
+    geometry_teachers: ["scrollprize/surface_recto_3dunet", "scrollprize/fiber_hz_vt"]
+    physics_augs: true
+    label_snapping: true
+    aux_geometry: true
+    bleed_penalty_weight: 0.25
+
+architectures:
+  A1_resenc_unet3d:
+    backbone: "ResEncUNet3D"
+    dinovol_checkpoint: null
+    heads: ["ink", "recto_sdf", "normal", "fiber"]
+  A2_dinovol_hybrid3d:
+    backbone: "DinoVolHybrid3D"
+    dinovol_checkpoint: "scrollprize/dinovol_ps8_9.6um_101626"
+    dinovol_alt_checkpoint: "scrollprize/dinovol_8um_ps192_102126"
+    heads: ["ink", "recto_sdf", "normal", "fiber"]
