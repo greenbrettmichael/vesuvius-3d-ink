@@ -1,7 +1,7 @@
 # Reproducible CUDA Inference Container for Vesuvius Challenge 3D Ink Detection Prize
 # Strictly zero-mesh, zero-umbilicus, <= 2.5 mm single-crop (256^3) OME-Zarr 3D ink inference.
 # Supports Ampere / Hopper (H100/H200) and Blackwell (RTX 50xx / B200) GPUs via CUDA 12.8.
-FROM pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime
+FROM docker.io/pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
