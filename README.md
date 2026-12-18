@@ -146,6 +146,7 @@ src/ink3d/
   eval/post_unwrap_snap.py     # Prediction-blind CT-only recto tracker for coarse-mesh QA
 tests/                         # 79 unit & integration tests (compliance, peeling, streaming, bundle)
 docs/
+  SCROLL_JEPA_3D_V2.md         # Fast single-encoder 3D JEPA SSL POC & 4x H100 scaling blueprint
   HISTORY.md                   # Archived Phases 0-19 progression & earlier benchmark tables
   RESEARCH_LOG.md              # Detailed chronological engineering & ablation log
   ROADMAP.md                   # Engineering roadmap
