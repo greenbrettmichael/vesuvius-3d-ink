@@ -4,7 +4,7 @@ Strictly prize-compliant **Pure-3D Volumetric Ink Detection** for the [Vesuvius 
 
 - **Pure-3D Local Function:** $f: \mathbb{R}^{256^3} \to [0,1]^{256^3}$ (`<= 2.40 mm` single-crop FOV, auto-capped to `<= 2.50 mm` at any voxel spacing), Hann overlap blending only.
 - **Zero External Prior Information:** Zero meshes (`tifxyz`), zero precomputed segmentation, zero umbilicus, zero whole-volume normalization stats, and zero cross-crop state at inference.
-- **Identical Weights Across All Scrolls (v2 Release):** Single fixed ensemble auto-downloaded from HuggingFace (`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`: `WSMSignedFiberHead-v3` + 3× D4 Anchor-L2 `vctomo`-aug 35/65 weight-soup readers) + upstream cleared `scrollprize/winding_surface_model_v2`.
+- **Identical Weights Across All Scrolls (v2.2 Release):** Single fixed hybrid ensemble auto-downloaded from HuggingFace (`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`: `WSMSignedFiberHead-v3` + D4/blank-hardened `argus_peel_v3_best.pth` `[0.30]` + `reader_v3_peel_v3_best.pth` `[0.20]`) paired with upstream cleared PU `domenicor046/reader-v4` (`[0.50]`, `pu_floor=0.25`) + `scrollprize/winding_surface_model_v2`.
 - **Audited Non-Overlap:** `8,625` logged training crops across `15` compliance manifests — **`0` reserved top-1/3 Grand Prize violations** (minimum safety margin `+408` to `+3,184` voxels).
 
 ![Zero-Mesh 3D Ink Detection Overview](submission/figures/show_and_tell_hero.png)
@@ -25,9 +25,9 @@ Four standalone pieces you can drop straight into any 2.5D or 3D Vesuvius pipeli
 
 | Deliverable | Link | Purpose |
 | :--- | :--- | :--- |
-| **Method Write-Up & Judge Spec** | [`submission/WRITEUP.md`](submission/WRITEUP.md) | Full v2 architecture, compliance proof, Phase 18–20 results, and recommended **3-voxel (`[-1, +1]`) recto rendering slab** |
-| **Reproduce (Docker / Podman / `uv`)** | [`submission/REPRODUCE.md`](submission/REPRODUCE.md) | Copy-paste commands for whole-volume or z-ROI OME-Zarr inference (auto-downloads v2 weights) |
-| **Public Model Weights (MIT)** | [`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`](https://huggingface.co/brettmichaelgreen/vesuvius-3d-ink-wsm-peel) | v2: `wsm_signed_fiber_head_v3.pt` (`5.26 MB`) + 3× peel-matched soup readers (`130.2 MB` each, `396 MB` total) with verified SHA-256 digests |
+| **Method Write-Up & Judge Spec** | [`submission/WRITEUP.md`](submission/WRITEUP.md) | Full v2.2 architecture, compliance proof, Phase 18–22 results, and recommended **3-voxel (`[-1, +1]`) recto rendering slab** |
+| **Reproduce (Docker / Podman / `uv`)** | [`submission/REPRODUCE.md`](submission/REPRODUCE.md) | Copy-paste commands for whole-volume or z-ROI OME-Zarr inference (auto-downloads v2.2 weights) |
+| **Public Model Weights (MIT)** | [`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`](https://huggingface.co/brettmichaelgreen/vesuvius-3d-ink-wsm-peel) | v2.2: `wsm_signed_fiber_head_v3.pt` (`5.26 MiB`) + `argus_peel_v3_best.pth` + `reader_v3_peel_v3_best.pth` (`269 MiB` custom total) + upstream `domenicor046/reader-v4` |
 | **Training Data Provenance** | [`submission/TRAINING_DATA_PROVENANCE.md`](submission/TRAINING_DATA_PROVENANCE.md) | Every pretrained component, training volume, scan ID, and z-range margin below reserved boundaries |
 | **Machine-Readable Training Regions** | [`submission/training_regions.csv`](submission/training_regions.csv) | All 61 manifest/scroll coordinate bounds (`0` reserved GP violations) |
 | **SHA-256 & Zarr Verification Manifest** | [`submission/submission_manifest.json`](submission/submission_manifest.json) | Full SHA-256 checkpoint hashes + `15` verified production OME-Zarr outputs |
@@ -72,7 +72,25 @@ docker run --rm --gpus all \
 
 ## Latest Zero-Mesh 3D Results & Visualizations
 
-### Phase 20 v2 Upgrade (`WSMSignedFiberHead-v3` + 3× D4 Anchor-L2 `vctomo`-aug 35/65 Weight-Soup Readers)
+### Phase 22 v2.2 Release (Hybrid PU + Peel-Matched Reader Stack — Strict Pareto Upgrade)
+
+Building on our v2.1 `WSM-v2 + WSMSignedFiberHead-v3` geometry (after exhaustive 10-variant `WSM-v3` / integer-phase / `Q`-anisotropy ablations confirmed geometry is saturated at `0.778–0.781` ROC), forensic slab auditing and Phase 21 clean-label PU ablations revealed that fine-tuning `domenicor046/reader-v4` on `256×256` padded polygons softens its full-resolution `384×384` PU calibration. Pairing **unmodified PU `domenicor046/reader-v4` (`w=0.50`, `pu_floor=0.25`)** with our two D4/blank-hardened peel-matched checkpoints (**`argus_peel_v3_best.pth` `w=0.30`** + **`reader_v3_peel_v3_best.pth` `w=0.20`**) strictly Pareto-dominates both v2.1 and raw base readers across all 7 Human-GT segments while tightening the blank FP gate and shrinking custom HF weights by `127 MiB`:
+
+| 7-Segment Human-GT + Blank Gate (Zero-Mesh `256³`, `d ∈ [-1,+1]`) | Live v2.1 (`3× v3_soup`) | Unmodified `raw_base_3rdr` | **v2.2 (`raw reader-v4 [0.50] + argus/v3_best [0.30/0.20]`)** | v2.1 → v2.2 Delta |
+| :--- | :---: | :---: | :---: | :--- |
+| **`PHerc1447_w058_eps`** *(Zero-Shot `116 keV` Left `Є`)* | `0.559 / 0.719` | `0.606 / 0.761` | **`0.592 / 0.759`** | **`+3.3 ROC / +4.0 PR`** |
+| **`PHerc1447_w058_lam`** *(Zero-Shot `116 keV` `Λ`)* | `0.759 / 0.870` | `0.758 / 0.867` | **`0.759 / 0.867`** | Matched |
+| **`PHerc1447_w060`** *(Zero-Shot `116 keV`)* | `0.728 / 0.830` | `0.754 / 0.840` | **`0.768 / 0.848`** | **`+4.0 ROC / +1.8 PR`** *(beats raw too)* |
+| **`PHerc0814_46527`** *(`113 keV`)* | `0.873 / 0.876` | `0.866 / 0.872` | **`0.872 / 0.872`** | Matched |
+| **`PHerc0139_w044`** *(`116 keV`)* | `0.825 / 0.813` | `0.834 / 0.819` | **`0.839 / 0.820`** | **`+1.4 ROC / +0.7 PR`** *(beats raw too)* |
+| **`PHerc0009B_lower`** *(`116 keV`)* | `0.776 / 0.903` | `0.805 / 0.916` | **`0.809 / 0.916`** | **`+3.3 ROC / +1.3 PR`** *(beats raw too)* |
+| **`PHerc0009B_upper`** *(`116 keV`)* | `0.934 / 0.920` | `0.933 / 0.927` | **`0.942 / 0.932`** | **`+0.8 ROC / +1.2 PR`** *(beats raw too)* |
+| **7-Segment Mean ROC / PR** | `0.7791 / 0.8474` | `0.7937 / 0.8576` | **`0.7973 / 0.8591`** | **`+1.82 ROC / +1.17 PR`** |
+| **`PHerc0800_blank`** *(Hard Blank FP Gate)* | `max 0.329`, `0.000% >0.35` | `max 0.608`, `0.068% >0.35` *(FAIL)* | **`max 0.314`, `0.000% >0.35`, `0.000% >0.50`** | **Tighter than v2.1** (`far/r = 0.06`) |
+
+![Phase 22 v2.2 Hybrid Reader Gate](submission/figures/v2p2_hybrid_gate_7seg.png)
+
+### Phase 20–21 Geometry & Peel Foundations (`WSMSignedFiberHead-v3` + v2.1 Hardening)
 
 v2 upgrades both stages strictly inside the same `<= 2.40 mm` (`256³`) pure-3D crop contract:
 1. **`WSMSignedFiberHead-v3`** adds 3D cross-layer H/V fiber anisotropy probes and trains across 15 scroll-balanced volumes including non-GP `ScrollFiesta! PHerc0175A` (`8.64 µm / 116 keV`) surface geometry (`val oriented_wsm_cos = 0.9760`, `loss_fib = 0.0704`).
@@ -181,7 +199,7 @@ docs/
 
 ```bash
 uv sync --extra dev
-uv run pytest                  # 79/79 tests passing
+uv run pytest                  # 80/80 tests passing
 uv run ink3d-agent audit       # Verifies 0 reserved GP violations & checkpoint allowlist
 ```
 

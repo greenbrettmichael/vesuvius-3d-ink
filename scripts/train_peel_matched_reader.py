@@ -110,6 +110,7 @@ def compute_peel_reader_losses(
     w_dice: float = 0.40,
     w_rev_fp: float = 0.25,
     w_blank_topk: float = 0.35,
+    nonblank_neg_weight: float = 1.0,
 ) -> tuple[torch.Tensor, dict[str, float]]:
     """Supervised masked BCE+Dice + explicit `REV`-depth & blank-scroll top-K anti-FP hinge."""
     # logits_fwd: (B, 1, H, W), ink/sup: (B, H, W), is_blank: (B,) bool/float
@@ -120,7 +121,12 @@ def compute_peel_reader_losses(
     m_sum = m.sum().clamp(min=1.0)
 
     bce_map = F.binary_cross_entropy_with_logits(lf, y, reduction="none")
-    loss_bce = (bce_map * m).sum() / m_sum
+    if float(nonblank_neg_weight) != 1.0:
+        is_nonblank_neg = (y < 0.5) & (is_blank[:, None, None] <= 0.5)
+        w_pix = torch.where(is_nonblank_neg, lf.new_full((), float(nonblank_neg_weight)), lf.new_ones(())) * m
+        loss_bce = (bce_map * w_pix).sum() / w_pix.sum().clamp(min=1.0)
+    else:
+        loss_bce = (bce_map * m).sum() / m_sum
 
     # Soft Dice on positive-ink samples only (avoids NaN/zero-grad on blank slabs)
     pos_b = (y * m).sum(dim=(1, 2)) > 16.0
@@ -169,6 +175,8 @@ class PeeledSlabDataset(Dataset):
         blank_repeat: int = 2,
         exclude_poisoned_0125_blank: bool = True,
         continuous_rot_deg: float = 0.0,
+        scale_min: float = 1.0,
+        scale_max: float = 1.0,
         vctomo_aug: bool = False,
     ) -> None:
         dirs = [split_dirs] if isinstance(split_dirs, Path) else list(split_dirs)
@@ -192,6 +200,8 @@ class PeeledSlabDataset(Dataset):
                     self.files.extend([p] * (blank_repeat - 1))
         self.augment = bool(augment)
         self.continuous_rot_deg = float(continuous_rot_deg)
+        self.scale_min = float(scale_min)
+        self.scale_max = float(scale_max)
         self.vctomo_aug = bool(vctomo_aug)
 
     def __len__(self) -> int:
@@ -206,10 +216,15 @@ class PeeledSlabDataset(Dataset):
 
         if self.augment:
             slab, ink, sup = apply_d4_aug(slab, ink, sup)
-            if self.continuous_rot_deg > 0.0 and random.random() < 0.50:
-                ang = math.radians(random.uniform(-self.continuous_rot_deg, self.continuous_rot_deg))
-                ca, sa = math.cos(ang), math.sin(ang)
-                theta = torch.tensor([[[ca, -sa, 0.0], [sa, ca, 0.0]]], dtype=torch.float32)
+            do_scale = (self.scale_max > self.scale_min + 1e-4) and (random.random() < 0.70)
+            do_rot = (self.continuous_rot_deg > 0.0) and (random.random() < 0.55)
+            if do_scale or do_rot:
+                ang = math.radians(random.uniform(-self.continuous_rot_deg, self.continuous_rot_deg)) if do_rot else 0.0
+                inv_s = (1.0 / random.uniform(self.scale_min, self.scale_max)) if do_scale else 1.0
+                tx = random.uniform(-0.04, 0.04) if do_scale else 0.0
+                ty = random.uniform(-0.04, 0.04) if do_scale else 0.0
+                ca, sa = inv_s * math.cos(ang), inv_s * math.sin(ang)
+                theta = torch.tensor([[[ca, -sa, tx], [sa, ca, ty]]], dtype=torch.float32)
                 H, W = ink.shape
                 g = F.affine_grid(theta, size=(1, 1, H, W), align_corners=False)
                 slab = F.grid_sample(slab[None], g, mode="bilinear", padding_mode="zeros", align_corners=False)[0]
@@ -217,20 +232,20 @@ class PeeledSlabDataset(Dataset):
                 sup = F.grid_sample(sup[None, None], g, mode="nearest", padding_mode="zeros", align_corners=False)[0, 0]
             if random.random() < 0.75:
                 slab = apply_subvoxel_depth_jitter(slab, wobble_amp=0.5)
-            if random.random() < 0.60:
-                alpha = random.uniform(0.05, 0.45) if self.vctomo_aug else random.uniform(0.15, 0.45)
+            if random.random() < 0.65:
+                alpha = random.uniform(0.0, 0.48) if self.vctomo_aug else random.uniform(0.15, 0.45)
                 slab = dog_sharpen_3d(slab, alpha=alpha)
-            if self.vctomo_aug and random.random() < 0.35:
-                # Mild gamma + Gaussian noise jitter to bridge Night Rail <-> vctomo reconstruction spectra
+            if self.vctomo_aug and random.random() < 0.55:
+                # Gamma + Gaussian noise jitter to bridge 8.64um/116keV <-> 9.36um/113keV <-> vctomo spectra
                 s01 = (slab / 255.0).clamp(1e-4, 1.0)
-                gamma = random.uniform(0.84, 1.18)
+                gamma = random.uniform(0.80, 1.24)
                 slab = (s01.pow(gamma) * 255.0)
                 if random.random() < 0.50:
-                    slab = slab + torch.randn_like(slab) * random.uniform(0.5, 2.5)
+                    slab = slab + torch.randn_like(slab) * random.uniform(0.5, 3.0)
                 slab = slab.clamp(0.0, 255.0)
-            if random.random() < 0.50:
-                gain = random.uniform(0.85, 1.15) if self.vctomo_aug else random.uniform(0.88, 1.12)
-                bias = random.uniform(-8.0, 8.0) if self.vctomo_aug else random.uniform(-6.0, 6.0)
+            if random.random() < 0.60:
+                gain = random.uniform(0.82, 1.18) if self.vctomo_aug else random.uniform(0.88, 1.12)
+                bias = random.uniform(-10.0, 10.0) if self.vctomo_aug else random.uniform(-6.0, 6.0)
                 slab = (slab * gain + bias).clamp(0.0, 255.0)
         else:
             slab = dog_sharpen_3d(slab, alpha=0.35)
@@ -251,6 +266,9 @@ def main() -> None:
     parser.add_argument("--extra-data-dirs", type=Path, nargs="*", default=[])
     parser.add_argument("--base-reader", default="argus-v3-rot", choices=sorted(READER_REGISTRY))
     parser.add_argument("--continuous-rot-deg", type=float, default=15.0)
+    parser.add_argument("--scale-min", type=float, default=0.86, help="Min 2D spatial zoom scale (bridges 8.64um <-> 9.36um).")
+    parser.add_argument("--scale-max", type=float, default=1.15, help="Max 2D spatial zoom scale (bridges 8.64um <-> 9.36um).")
+    parser.add_argument("--nonblank-neg-weight", type=float, default=1.0, help="BCE weight on non-blank negative pixels (<1 preserves PU faint ink).")
     parser.add_argument("--out-dir", type=Path, default=Path("runs/phase16b_argus_peel_v1"))
     parser.add_argument("--epochs", type=int, default=6)
     parser.add_argument("--batch-size", type=int, default=6)
@@ -307,6 +325,8 @@ def main() -> None:
         blank_repeat=2,
         exclude_poisoned_0125_blank=True,
         continuous_rot_deg=args.continuous_rot_deg,
+        scale_min=args.scale_min,
+        scale_max=args.scale_max,
         vctomo_aug=args.vctomo_aug,
     )
     val_ds = PeeledSlabDataset(
@@ -368,6 +388,7 @@ def main() -> None:
                     logits_rev=lr_out,
                     w_rev_fp=args.w_rev_fp,
                     w_blank_topk=args.w_blank_topk,
+                    nonblank_neg_weight=args.nonblank_neg_weight,
                 )
             if anchor_params is not None and args.anchor_l2 > 0.0:
                 anc_sq = torch.zeros((), device=device, dtype=torch.float32)

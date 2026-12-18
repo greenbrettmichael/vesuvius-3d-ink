@@ -558,8 +558,11 @@ def smoke_zarr(
 
 DEFAULT_HF_WEIGHTS_REPO = "brettmichaelgreen/vesuvius-3d-ink-wsm-peel"
 HF_WEIGHTS_FILENAME_MAP: dict[str, str] = {
-    # v2 (Phase 20) default checkpoints
+    # v2.2 default checkpoints (unmodified PU reader-v4 + D4/blank-hardened argus & reader-v3)
     "wsm_signed_fiber_head_v3.pt": "wsm_signed_fiber_head_v3.pt",
+    "argus_peel_v3_best.pth": "argus_peel_v3_best.pth",
+    "reader_v3_peel_v3_best.pth": "reader_v3_peel_v3_best.pth",
+    # v2.0 / v2.1 (Phase 20 soup) backward-compatible aliases
     "reader_v4_peel_v3_soup.pth": "reader_v4_peel_v3_soup.pth",
     "argus_peel_v3_soup.pth": "argus_peel_v3_soup.pth",
     "reader_v3_peel_v3_soup.pth": "reader_v3_peel_v3_soup.pth",
@@ -569,7 +572,8 @@ HF_WEIGHTS_FILENAME_MAP: dict[str, str] = {
     # v1 (Phase 16/19) backward-compatible aliases
     "best.pt": "wsm_signed_fiber_head_v3.pt",
     "wsm_signed_fiber_head_v2.pt": "wsm_signed_fiber_head_v2.pt",
-    "argus_peel_best.pth": "argus_peel_v2.pth",
+    "argus_peel_best.pth": "argus_peel_v3_best.pth",
+    "reader_v3_peel_best.pth": "reader_v3_peel_v3_best.pth",
     "argus_peel_v2.pth": "argus_peel_v2.pth",
 }
 
@@ -610,13 +614,13 @@ def run(
     ),
     readers: list[str] = typer.Option(
         [
-            "runs/phase20_release_v2/reader_v4_peel_v3_soup.pth",
-            "runs/phase20_release_v2/argus_peel_v3_soup.pth",
-            "runs/phase20_release_v2/reader_v3_peel_v3_soup.pth",
+            "reader-v4",
+            "runs/phase22_release_v2p2/argus_peel_v3_best.pth",
+            "runs/phase22_release_v2p2/reader_v3_peel_v3_best.pth",
         ],
         help="Cleared or fine-tuned 2.5D peel readers.",
     ),
-    reader_weights: list[float] = typer.Option([0.40, 0.35, 0.25], help="Per-reader ensemble weights."),
+    reader_weights: list[float] = typer.Option([0.50, 0.30, 0.20], help="Per-reader ensemble weights."),
     hf_weights_repo: str | None = typer.Option(
         DEFAULT_HF_WEIGHTS_REPO,
         help="HuggingFace repo ID for auto-downloading custom checkpoints when not present locally.",
@@ -1036,13 +1040,13 @@ def volume(
     ),
     readers: list[str] = typer.Option(
         [
-            "runs/phase20_release_v2/reader_v4_peel_v3_soup.pth",
-            "runs/phase20_release_v2/argus_peel_v3_soup.pth",
-            "runs/phase20_release_v2/reader_v3_peel_v3_soup.pth",
+            "reader-v4",
+            "runs/phase22_release_v2p2/argus_peel_v3_best.pth",
+            "runs/phase22_release_v2p2/reader_v3_peel_v3_best.pth",
         ],
         help="Cleared or fine-tuned 2.5D peel readers.",
     ),
-    reader_weights: list[float] = typer.Option([0.40, 0.35, 0.25], help="Per-reader ensemble weights."),
+    reader_weights: list[float] = typer.Option([0.50, 0.30, 0.20], help="Per-reader ensemble weights."),
     hf_weights_repo: str | None = typer.Option(
         DEFAULT_HF_WEIGHTS_REPO,
         help="HuggingFace repo ID for auto-downloading custom checkpoints when not present locally.",

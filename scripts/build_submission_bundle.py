@@ -262,7 +262,7 @@ PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run python scripts/predict_v
   --z-start 12688 --z-end 19032
 ```
 
-*(By default, `scripts/predict_volume.py` uses local checkpoints under `runs/phase20_release_v2/` if present, and otherwise automatically downloads `wsm_signed_fiber_head_v3.pt`, `reader_v4_peel_v3_soup.pth`, `argus_peel_v3_soup.pth`, and `reader_v3_peel_v3_soup.pth` from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel` along with the upstream cleared `scrollprize/winding_surface_model_v2` backbone.)*
+*(By default, `scripts/predict_volume.py` uses local checkpoints under `runs/phase20_release_v2/` and `runs/phase22_release_v2p2/` if present, and otherwise automatically downloads `wsm_signed_fiber_head_v3.pt`, `argus_peel_v3_best.pth`, and `reader_v3_peel_v3_best.pth` from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel` along with the upstream cleared `domenicor046/reader-v4` and `scrollprize/winding_surface_model_v2` backbones.)*
 
 See also:
 - `submission/WRITEUP.md` — Concise method write-up & recommended 3-voxel recto rendering slab thickness.
@@ -281,12 +281,12 @@ def main() -> None:
         "--readers",
         nargs="+",
         default=[
-            "runs/phase20_release_v2/reader_v4_peel_v3_soup.pth",
-            "runs/phase20_release_v2/argus_peel_v3_soup.pth",
-            "runs/phase20_release_v2/reader_v3_peel_v3_soup.pth",
+            "reader-v4",
+            "runs/phase22_release_v2p2/argus_peel_v3_best.pth",
+            "runs/phase22_release_v2p2/reader_v3_peel_v3_best.pth",
         ],
     )
-    parser.add_argument("--reader-weights", nargs="+", type=float, default=[0.40, 0.35, 0.25])
+    parser.add_argument("--reader-weights", nargs="+", type=float, default=[0.50, 0.30, 0.20])
     parser.add_argument("--rot180-tta", default="mean")
     parser.add_argument(
         "--run-dirs",

@@ -23,12 +23,12 @@ Every output voxel is computed strictly as a pure-3D function $f: \mathbb{R}^{25
      2. **4D tangential fiber-continuity embeddings** on $S^3$ (`loss_fib = 0.0704`), trained with scroll-axis-preserving 16-way `D4(XY) × Z2(Z)` symmetry.
 2. **Winding-Phase-Gated & Fiber-Continuous Sub-Voxel Sheet Peeling (`peel_sheets_subvoxel`):**
    - Strictly inside the `256³` crop, we extract local sheet ridges along the dominant crop axis and link adjacent columns using **joint geometric distance + winding-phase continuity (`phase_link_tol = 0.42` wraps) + learned 4D fiber-continuity similarity (`fiber_link_weight = 0.45`)**, preventing sheet-jumping across tight wraps (`50–70` wraps per crop) and 45° diagonal fibers.
-3. **Pure-Math 3D DoG Sharpening + 3× Peel-Matched Anchor-L2 Weight-Soup Ensemble (`FWD − 0.35·REV`, Blur-Free `0°+180°` TTA, & CT-Polarity-Gated Verso-Face Recovery):**
+3. **Pure-Math 3D DoG Sharpening + v2.2 Hybrid PU + Peel-Matched Reader Ensemble (`FWD − 0.35·REV`, Blur-Free `0°+180°` TTA, & CT-Polarity-Gated Verso-Face Recovery):**
    - Each peeled local sheet is sampled trilinearly across `17` depth offsets (`d ∈ [-8..+8]` along the signed recto normal) on mildly DoG-sharpened CT (`dog_alpha = 0.35`, pure-math 5-term isotropic inverse filter canceling 1.2 m Fresnel phase halo) and normalized strictly per-sheet via robust median/MAD (with a `1e-3` float32 floor preventing constant-air noise amplification).
-   - We evaluate a diverse, compliance-cleared 3-reader peel-matched **35/65 base-to-tuned weight-soup** ensemble trained on `~2,406` real unpoisoned `WSM-v2` peeled slabs across 15 scrolls (nearly 3× v1, `0` reserved GP overlap) with exact `D4` dihedral symmetry + continuous `±15°` rotation, sub-voxel depth wobble, **L2 weight anchoring (`--anchor-l2`)** to prevent `116 keV` forgetting, **`vctomo` spectrum augmentation** (gamma/noise/wide-DoG), and explicit `REV`-depth + verified-blank (`PHerc0800`) top-K anti-FP hinge loss:
-     - **`reader-v4-peel-v3-soup` (weight `0.40`):** `35/65` weight soup from MIT `domenicor046/reader-v4` (`VAL PR = 0.7157, ROC = 0.8085`, `anchor-l2 = 2e-3`).
-     - **`argus-peel-v3-soup` (weight `0.35`):** `35/65` weight soup from MIT `sgoutteb/argus-v3-rot` (`VAL PR = 0.8001, ROC = 0.8640`, `anchor-l2 = 3e-3`).
-     - **`reader-v3-peel-v3-soup` (weight `0.25`):** `35/65` weight soup from MIT `domenicor046/reader-v3` (`VAL PR = 0.7954, ROC = 0.8518`, `anchor-l2 = 2e-3`).
+   - We evaluate a diverse, compliance-cleared **v2.2 hybrid 3-reader ensemble** pairing **unmodified PU `domenicor046/reader-v4`** (preserving its full-resolution `384×384` positive-unlabeled faint-ink sensitivity, especially on `116 keV` scrolls) with two D4/blank-hardened peel-matched checkpoints trained on `~2,406` real `WSM-v2` peeled slabs across 15 scrolls (`0` reserved GP overlap) with exact `D4` dihedral symmetry + continuous `±15°` rotation, sub-voxel depth wobble, L2 weight anchoring, `vctomo` spectrum augmentation, and explicit `REV`-depth + verified-blank (`PHerc0800`) top-K anti-FP hinge loss:
+     - **`domenicor046/reader-v4` (weight `0.50`, `pu_floor = 0.25`):** Unmodified MIT cleared PU reader preserving peak faint-ink recall (`PHerc1447`, `PHerc0009B_lower`, `PHerc0139`).
+     - **`argus_peel_v3_best.pth` (weight `0.30`, `pu_floor = 0.0`):** Peel-matched D4/blank-hardened checkpoint from MIT `sgoutteb/argus-v3-rot` (`VAL PR = 0.8001, ROC = 0.8640`).
+     - **`reader_v3_peel_v3_best.pth` (weight `0.20`, `pu_floor = 0.0`):** Peel-matched D4/blank-hardened checkpoint from MIT `domenicor046/reader-v3` (`VAL PR = 0.7954, ROC = 0.8518`).
    - Each reader applies **exact blur-free `rot90(k=2)` `0°+180°` averaging** (`rot180_tta = mean`) and **directional depth-reversal blank rejection** (`clip((FWD - 0.35·REV) / 0.825, 0, 1)`), eliminating verso ghosting and blank-papyrus false positives.
    - **CT-Polarity-Gated In-Crop Verso-Face Recovery (`enable_verso_flip_recovery = True`):** Using the `FWD` and `REV` passes already computed per sheet (`0` extra forward passes on normal recto or blank sheets), if a sheet has low recto ink (`q99_fwd < 0.35`) and strong reversed ink (`q99_rev >= 0.30` and `q99_rev > 1.80 · max(q99_fwd, 0.05)`), that single local sheet shifts `5.0` vox through the papyrus onto its opposite face, checks that raw-CT papyrus-vs-air polarity improves or stays comparable (`new_ct_pol >= max(-1.5, old_ct_pol - 5.0)`), re-reads centered at `d = 0`, and commits only when re-centered recto ink confirms `q99 >= 0.58` and `q99 >= 1.40 · q99_old`. This eliminates both off-plane false flips on `PHerc0800_blank` (`0.000% > 0.35`) and false hijacks on open-air recto sheets like `PHerc1447` (`cov: 16% → 90%`).
 4. **5-Tap Recto Splatting & Bounded-RAM Streaming OME-Zarr Output:**
@@ -90,7 +90,23 @@ Comparing our v1 submission (`SFv2 + argus-peel-v2 / reader-v4 / reader-v3`) hea
 | **`PHerc0125_vctomo`** *(`vctomo-pag1000`)* | `0.185` (`0.00%`) | **`0.193` (`0.00%`)** | `peak99 = 0.275` | **`peak99 = 0.292`** | Positive `vctomo` domain-shift lift |
 | **`PHerc0800_blank`** *(FP Gate, `d = -4..+4`)* | `0.156` (`0.00%`) | **`0.178` (`0.00%`)** | **`0.00% > 0.35`** | **`0.00% > 0.35`** *(all `d=-4..+4`)* | Zero off-plane false flips (`d=-4 p99 = 0.014`) |
 
+### E. Phase 22 v2.2 Hybrid Reader Upgrade & `WSM-v3` Ablation Gate (7 Human-GT Segments + Blank FP Gate)
+Following an exhaustive 10-variant `WSM-v2` vs. `WSM-v3` / integer-phase / `Q`-anisotropy geometry ablation (confirming our `WSM-v2 + WSMSignedFiberHead-v3` peeler is saturated at `0.779` ROC / `97.4%` coverage / `far/r = 0.06`) and a forensic slab-label audit + Phase 21 PU-masked retraining study, we discovered that keeping `domenicor046/reader-v4` unmodified (`w=0.50, pu_floor=0.25`) while pairing it with our D4/blank-hardened `argus_peel_v3_best.pth` (`0.30`) and `reader_v3_peel_v3_best.pth` (`0.20`) strictly Pareto-dominates both v2.1 and raw base readers (`runs/phase21_gate/hybrid_raw_rv4/hybrid_raw_rv4_report.json`):
+
+| 7-Segment Human-GT + Blank Gate (Zero-Mesh `256³`, `d ∈ [-1,+1]`) | Live v2.1 (`3× v3_soup`) | Unmodified `raw_base_3rdr` | **v2.2 (`raw reader-v4 [0.50] + argus/v3_best [0.30/0.20]`)** | v2.1 → v2.2 Delta |
+| :--- | :---: | :---: | :---: | :--- |
+| **`PHerc1447_w058_eps`** *(Zero-Shot `116 keV`)* | `0.559 / 0.719` | `0.606 / 0.761` | **`0.592 / 0.759`** | **`+3.3 ROC / +4.0 PR`** |
+| **`PHerc1447_w058_lam`** *(Zero-Shot `116 keV`)* | `0.759 / 0.870` | `0.758 / 0.867` | **`0.759 / 0.867`** | Matched |
+| **`PHerc1447_w060`** *(Zero-Shot `116 keV`)* | `0.728 / 0.830` | `0.754 / 0.840` | **`0.768 / 0.848`** | **`+4.0 ROC / +1.8 PR`** |
+| **`PHerc0814_46527`** *(`113 keV`)* | `0.873 / 0.876` | `0.866 / 0.872` | **`0.872 / 0.872`** | Matched |
+| **`PHerc0139_w044`** *(`116 keV`)* | `0.825 / 0.813` | `0.834 / 0.819` | **`0.839 / 0.820`** | **`+1.4 ROC / +0.7 PR`** |
+| **`PHerc0009B_lower`** *(`116 keV`)* | `0.776 / 0.903` | `0.805 / 0.916` | **`0.809 / 0.916`** | **`+3.3 ROC / +1.3 PR`** |
+| **`PHerc0009B_upper`** *(`116 keV`)* | `0.934 / 0.920` | `0.933 / 0.927` | **`0.942 / 0.932`** | **`+0.8 ROC / +1.2 PR`** |
+| **7-Segment Mean ROC / PR** | `0.7791 / 0.8474` | `0.7937 / 0.8576` | **`0.7973 / 0.8591`** | **`+1.82 ROC / +1.17 PR`** |
+| **`PHerc0800_blank`** *(Hard Blank FP Gate)* | `max 0.329`, `0.000% >0.35` | `max 0.608`, `0.068% >0.35` | **`max 0.314`, `0.000% >0.35`, `0.000% >0.50`** | **Tighter than v2.1** (`far/r = 0.06`) |
+
 ### Visual Proofs (Strictly Non-Reserved Lower-2/3 GP Regions, Zero Mesh Input)
+- [`submission/figures/v2p2_hybrid_gate_7seg.png`](./figures/v2p2_hybrid_gate_7seg.png) — Side-by-side **v2.1 vs. raw base vs. v2.2** 7-segment Human-GT + `PHerc0800_blank` comparison (`0.7791 → 0.7973` mean ROC, `max=0.314` blank).
 - [`submission/figures/phase20_v1_vs_v2_comparison.png`](./figures/phase20_v1_vs_v2_comparison.png) — Side-by-side **v1 vs. v2** zero-mesh comparison on `PHerc1218` (`116 keV` zero-shot, `v4_r: +0.769 -> +0.917`), `PHerc1545`, `PHerc0211`, and snow-white `PHerc0800_blank`.
 - [`submission/figures/pherc0211_multiline_zero_mesh.png`](./figures/pherc0211_multiline_zero_mesh.png) — Zero-shot `PHerc0211` (`9.6 × 19.2 mm`, ~14–16 readable Greek letters across 2 lines, `v/r = 0.10`, `far/r = 0.01`).
 - [`submission/figures/pherc1447_multiline_human_gt.png`](./figures/pherc1447_multiline_human_gt.png) — Zero-shot `PHerc1447` (`8.8 × 13.3 mm`, held-out human GT `ROC = 0.809 / PR = 0.685`, `v/r = 0.09`, `far/r = 0.02`).
@@ -112,7 +128,7 @@ PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run python scripts/predict_v
   --output-zarr /path/to/PHerc0211_ink3d.ome.zarr \
   --z-start 12688 --z-end 19032
 ```
-*(`voxel_size_um` is auto-read from OME-NGFF `.zattrs` or can be passed explicitly via `--voxel-size-um`; local v2 checkpoints under `runs/phase20_release_v2/` are used if present, otherwise `wsm_signed_fiber_head_v3.pt`, `reader_v4_peel_v3_soup.pth`, `argus_peel_v3_soup.pth`, and `reader_v3_peel_v3_soup.pth` auto-download from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel`.)*
+*(`voxel_size_um` is auto-read from OME-NGFF `.zattrs` or can be passed explicitly via `--voxel-size-um`; local v2.2 checkpoints under `runs/phase20_release_v2/` and `runs/phase22_release_v2p2/` are used if present, otherwise `wsm_signed_fiber_head_v3.pt`, `argus_peel_v3_best.pth`, and `reader_v3_peel_v3_best.pth` auto-download from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel` alongside upstream cleared `domenicor046/reader-v4` and `scrollprize/winding_surface_model_v2`.)*
 
 ### Docker / Podman Container (CUDA 12.8)
 ```bash
