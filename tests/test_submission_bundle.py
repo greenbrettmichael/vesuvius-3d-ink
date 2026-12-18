@@ -149,3 +149,27 @@ def test_audit_training_manifests_passes_on_repo_manifests():
     assert res["reserved_violations"] == 0
     assert res["manifest_files"] >= 1
     assert res["total_logged_crops"] >= 1
+
+
+def test_v2_hf_weights_map_and_hardened_verso_flip_defaults():
+    from ink3d.inference.incrop_sheet_peel import read_peeled_sheets_multireader
+    from ink3d.inference.predict_zarr import DEFAULT_HF_WEIGHTS_REPO, HF_WEIGHTS_FILENAME_MAP
+
+    assert DEFAULT_HF_WEIGHTS_REPO == "brettmichaelgreen/vesuvius-3d-ink-wsm-peel"
+    for fname in (
+        "wsm_signed_fiber_head_v3.pt",
+        "reader_v4_peel_v3_soup.pth",
+        "argus_peel_v3_soup.pth",
+        "reader_v3_peel_v3_soup.pth",
+        "wsm_signed_fiber_head_v2.pt",
+        "argus_peel_v2.pth",
+    ):
+        assert HF_WEIGHTS_FILENAME_MAP[fname] == fname
+
+    # Verify hardened verso-flip thresholds preventing PHerc0800_blank off-plane false flips
+    import inspect
+
+    sig = inspect.signature(read_peeled_sheets_multireader)
+    assert sig.parameters["verso_flip_min_p99"].default >= 0.30
+    assert sig.parameters["verso_flip_ratio"].default >= 1.80
+    assert sig.parameters["verso_confirm_min_p99"].default >= 0.58

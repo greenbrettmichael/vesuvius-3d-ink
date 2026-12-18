@@ -556,6 +556,45 @@ def smoke_zarr(
     typer.echo(f"Wrote smoke OME-Zarr {pred.shape} to {out}")
 
 
+DEFAULT_HF_WEIGHTS_REPO = "brettmichaelgreen/vesuvius-3d-ink-wsm-peel"
+HF_WEIGHTS_FILENAME_MAP: dict[str, str] = {
+    # v2 (Phase 20) default checkpoints
+    "wsm_signed_fiber_head_v3.pt": "wsm_signed_fiber_head_v3.pt",
+    "reader_v4_peel_v3_soup.pth": "reader_v4_peel_v3_soup.pth",
+    "argus_peel_v3_soup.pth": "argus_peel_v3_soup.pth",
+    "reader_v3_peel_v3_soup.pth": "reader_v3_peel_v3_soup.pth",
+    "reader_v4_peel_soup.pth": "reader_v4_peel_v3_soup.pth",
+    "argus_peel_soup.pth": "argus_peel_v3_soup.pth",
+    "reader_v3_peel_soup.pth": "reader_v3_peel_v3_soup.pth",
+    # v1 (Phase 16/19) backward-compatible aliases
+    "best.pt": "wsm_signed_fiber_head_v3.pt",
+    "wsm_signed_fiber_head_v2.pt": "wsm_signed_fiber_head_v2.pt",
+    "argus_peel_best.pth": "argus_peel_v2.pth",
+    "argus_peel_v2.pth": "argus_peel_v2.pth",
+}
+
+
+def _resolve_checkpoint_path(
+    spec: str, hf_weights_repo: str | None = DEFAULT_HF_WEIGHTS_REPO
+) -> str:
+    """Resolve a local checkpoint path or auto-download it from the public HF weights repo."""
+    from ink3d.inference.incrop_sheet_peel import READER_REGISTRY
+
+    if spec in READER_REGISTRY:
+        return spec
+    p = Path(spec)
+    if p.exists():
+        return str(p)
+    if hf_weights_repo:
+        from huggingface_hub import hf_hub_download
+
+        hf_filename = HF_WEIGHTS_FILENAME_MAP.get(p.name, p.name)
+        return hf_hub_download(hf_weights_repo, hf_filename)
+    raise FileNotFoundError(
+        f"Checkpoint '{spec}' not found locally and no --hf-weights-repo provided for auto-download."
+    )
+
+
 @app.command()
 def run(
     scroll: str = typer.Option(..., help="Scroll ID (e.g. PHerc0211) or custom identifier."),
@@ -565,19 +604,23 @@ def run(
     volume_id: str | None = typer.Option(None, help="Volume ID (auto-resolved for GP scrolls if omitted)."),
     voxel_size_um: float | None = typer.Option(None, help="Isotropic voxel spacing in um (auto-resolved for GP scrolls if omitted)."),
     mode: str = typer.Option("wsm_v2", help="In-crop 3D surface mode: wsm_v2, atlas, dino, dual, dual_wsm."),
-    wsm_signed_head_ckpt: Path | None = typer.Option(
-        Path("runs/phase16a_wsm_v2_signed_fiber_head_v2/best.pt"),
-        help="Trained WSMSignedFiberHead checkpoint (removes DinoVol dependency completely).",
+    wsm_signed_head_ckpt: str | None = typer.Option(
+        "runs/phase20_release_v2/wsm_signed_fiber_head_v3.pt",
+        help="Trained WSMSignedFiberHead checkpoint (local path or filename inside --hf-weights-repo).",
     ),
     readers: list[str] = typer.Option(
         [
-            "runs/phase19b_argus_peel_v2/argus_peel_best.pth",
-            "reader-v4",
-            "reader-v3",
+            "runs/phase20_release_v2/reader_v4_peel_v3_soup.pth",
+            "runs/phase20_release_v2/argus_peel_v3_soup.pth",
+            "runs/phase20_release_v2/reader_v3_peel_v3_soup.pth",
         ],
         help="Cleared or fine-tuned 2.5D peel readers.",
     ),
-    reader_weights: list[float] = typer.Option([0.45, 0.30, 0.25], help="Per-reader ensemble weights."),
+    reader_weights: list[float] = typer.Option([0.40, 0.35, 0.25], help="Per-reader ensemble weights."),
+    hf_weights_repo: str | None = typer.Option(
+        DEFAULT_HF_WEIGHTS_REPO,
+        help="HuggingFace repo ID for auto-downloading custom checkpoints when not present locally.",
+    ),
     rot180_tta: str = typer.Option("mean", help="180-deg TTA mode: off, mean, rms, max."),
     dog_alpha: float = typer.Option(0.35, help="Pure-math 3D DoG sharpening blend."),
     crop_size: int = typer.Option(256, help="Cubic crop size in voxels (auto-capped to <= 2.5 mm)."),
@@ -613,10 +656,16 @@ def run(
     if not (mode == "wsm_v2" and wsm_signed_head_ckpt is not None):
         st = get_or_compute_volume_stats(zarr_url, scroll=scroll, volume_id=volume_id, level=0)
         vol_stats = (st.tissue_mean, st.tissue_std)
+    resolved_head = (
+        Path(_resolve_checkpoint_path(wsm_signed_head_ckpt, hf_weights_repo))
+        if wsm_signed_head_ckpt is not None
+        else None
+    )
+    resolved_readers = [_resolve_checkpoint_path(r, hf_weights_repo) for r in readers]
     predictor = build_incrop_predictor(
         mode=mode,  # type: ignore[arg-type]
-        wsm_signed_head_ckpt=wsm_signed_head_ckpt,
-        readers=readers,
+        wsm_signed_head_ckpt=resolved_head,
+        readers=resolved_readers,
         reader_weights=reader_weights if reader_weights else None,
         dog_alpha=dog_alpha,
         rot180_tta_mode=rot180_tta,  # type: ignore[arg-type]
@@ -701,6 +750,15 @@ def open_input_zarr_array(
                             break
     except Exception:
         vox_um = None
+    # ESRF S3 OME-Zarrs often store placeholder scale=1.0 in .zattrs while encoding pitch in the path (e.g. "-9.362um-")
+    if vox_um is None or abs(vox_um - 1.0) < 1e-6:
+        import re
+
+        m = re.search(r"[-_/](\d+(?:\.\d+)?)um(?:[-_/.\b]|$)", src, flags=re.IGNORECASE)
+        if m:
+            parsed = float(m.group(1))
+            if 0.5 < parsed < 200.0:
+                vox_um = parsed
     return arr, vox_um
 
 
@@ -719,7 +777,11 @@ def _read_crop_with_edge_pad(
     rz0, rz1 = max(z_lo, z_abs), min(z_hi, z_abs + cz)
     ry0, ry1 = max(y_lo, y_abs), min(y_hi, y_abs + cy)
     rx0, rx1 = max(x_lo, x_abs), min(x_hi, x_abs + cx)
-    sub = np.asarray(arr[rz0:rz1, ry0:ry1, rx0:rx1])
+    try:
+        sub = np.asarray(arr[rz0:rz1, ry0:ry1, rx0:rx1])
+    except KeyError:
+        # Sparse remote OME-Zarr stores (e.g. S3 masked volumes) omit completely empty air chunks (HTTP 404).
+        sub = np.zeros((rz1 - rz0, ry1 - ry0, rx1 - rx0), dtype=getattr(arr, "dtype", np.uint8))
     pz0, pz1 = rz0 - z_abs, (z_abs + cz) - rz1
     py0, py1 = ry0 - y_abs, (y_abs + cy) - ry1
     px0, px1 = rx0 - x_abs, (x_abs + cx) - rx1
@@ -954,36 +1016,6 @@ def stream_volume_inference_to_ome_zarr(
     return prov
 
 
-DEFAULT_HF_WEIGHTS_REPO = "brettmichaelgreen/vesuvius-3d-ink-wsm-peel"
-HF_WEIGHTS_FILENAME_MAP: dict[str, str] = {
-    "best.pt": "wsm_signed_fiber_head_v2.pt",
-    "wsm_signed_fiber_head_v2.pt": "wsm_signed_fiber_head_v2.pt",
-    "argus_peel_best.pth": "argus_peel_v2.pth",
-    "argus_peel_v2.pth": "argus_peel_v2.pth",
-}
-
-
-def _resolve_checkpoint_path(
-    spec: str, hf_weights_repo: str | None = DEFAULT_HF_WEIGHTS_REPO
-) -> str:
-    """Resolve a local checkpoint path or auto-download it from the public HF weights repo."""
-    from ink3d.inference.incrop_sheet_peel import READER_REGISTRY
-
-    if spec in READER_REGISTRY:
-        return spec
-    p = Path(spec)
-    if p.exists():
-        return str(p)
-    if hf_weights_repo:
-        from huggingface_hub import hf_hub_download
-
-        hf_filename = HF_WEIGHTS_FILENAME_MAP.get(p.name, p.name)
-        return hf_hub_download(hf_weights_repo, hf_filename)
-    raise FileNotFoundError(
-        f"Checkpoint '{spec}' not found locally and no --hf-weights-repo provided for auto-download."
-    )
-
-
 @app.command()
 def volume(
     input_zarr: str = typer.Option(..., help="Path or URL to input OME-Zarr CT volume (local dir or https://...zarr)."),
@@ -999,18 +1031,18 @@ def volume(
     ),
     level: int = typer.Option(0, help="Multiscale pyramid level inside input Zarr (default: 0)."),
     wsm_signed_head_ckpt: str = typer.Option(
-        "runs/phase16a_wsm_v2_signed_fiber_head_v2/best.pt",
+        "runs/phase20_release_v2/wsm_signed_fiber_head_v3.pt",
         help="Path (or filename inside --hf-weights-repo) for WSMSignedFiberHead checkpoint.",
     ),
     readers: list[str] = typer.Option(
         [
-            "runs/phase19b_argus_peel_v2/argus_peel_best.pth",
-            "reader-v4",
-            "reader-v3",
+            "runs/phase20_release_v2/reader_v4_peel_v3_soup.pth",
+            "runs/phase20_release_v2/argus_peel_v3_soup.pth",
+            "runs/phase20_release_v2/reader_v3_peel_v3_soup.pth",
         ],
         help="Cleared or fine-tuned 2.5D peel readers.",
     ),
-    reader_weights: list[float] = typer.Option([0.45, 0.30, 0.25], help="Per-reader ensemble weights."),
+    reader_weights: list[float] = typer.Option([0.40, 0.35, 0.25], help="Per-reader ensemble weights."),
     hf_weights_repo: str | None = typer.Option(
         DEFAULT_HF_WEIGHTS_REPO,
         help="HuggingFace repo ID for auto-downloading custom checkpoints when not present locally.",

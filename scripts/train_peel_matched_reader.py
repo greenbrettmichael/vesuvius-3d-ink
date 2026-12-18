@@ -169,6 +169,7 @@ class PeeledSlabDataset(Dataset):
         blank_repeat: int = 2,
         exclude_poisoned_0125_blank: bool = True,
         continuous_rot_deg: float = 0.0,
+        vctomo_aug: bool = False,
     ) -> None:
         dirs = [split_dirs] if isinstance(split_dirs, Path) else list(split_dirs)
         raw_files: list[Path] = []
@@ -191,6 +192,7 @@ class PeeledSlabDataset(Dataset):
                     self.files.extend([p] * (blank_repeat - 1))
         self.augment = bool(augment)
         self.continuous_rot_deg = float(continuous_rot_deg)
+        self.vctomo_aug = bool(vctomo_aug)
 
     def __len__(self) -> int:
         return len(self.files)
@@ -216,11 +218,19 @@ class PeeledSlabDataset(Dataset):
             if random.random() < 0.75:
                 slab = apply_subvoxel_depth_jitter(slab, wobble_amp=0.5)
             if random.random() < 0.60:
-                alpha = random.uniform(0.15, 0.45)
+                alpha = random.uniform(0.05, 0.45) if self.vctomo_aug else random.uniform(0.15, 0.45)
                 slab = dog_sharpen_3d(slab, alpha=alpha)
+            if self.vctomo_aug and random.random() < 0.35:
+                # Mild gamma + Gaussian noise jitter to bridge Night Rail <-> vctomo reconstruction spectra
+                s01 = (slab / 255.0).clamp(1e-4, 1.0)
+                gamma = random.uniform(0.84, 1.18)
+                slab = (s01.pow(gamma) * 255.0)
+                if random.random() < 0.50:
+                    slab = slab + torch.randn_like(slab) * random.uniform(0.5, 2.5)
+                slab = slab.clamp(0.0, 255.0)
             if random.random() < 0.50:
-                gain = random.uniform(0.88, 1.12)
-                bias = random.uniform(-6.0, 6.0)
+                gain = random.uniform(0.85, 1.15) if self.vctomo_aug else random.uniform(0.88, 1.12)
+                bias = random.uniform(-8.0, 8.0) if self.vctomo_aug else random.uniform(-6.0, 6.0)
                 slab = (slab * gain + bias).clamp(0.0, 255.0)
         else:
             slab = dog_sharpen_3d(slab, alpha=0.35)
@@ -249,6 +259,11 @@ def main() -> None:
     parser.add_argument("--lr-decoder", type=float, default=6.0e-5)
     parser.add_argument("--ema-decay", type=float, default=0.992)
     parser.add_argument("--rev-prob", type=float, default=0.50)
+    parser.add_argument("--w-rev-fp", type=float, default=0.25)
+    parser.add_argument("--w-blank-topk", type=float, default=0.35)
+    parser.add_argument("--anchor-l2", type=float, default=0.0, help="L2 weight-anchoring toward pretrained base weights (prevents 116 keV forgetting).")
+    parser.add_argument("--vctomo-aug", action="store_true", help="Enable gamma/noise/wide-DoG spectrum augs for vctomo generalization.")
+    parser.add_argument("--auto-soup-alpha", type=float, default=0.0, help="If >0, also save `alpha*base + (1-alpha)*best` weight soup checkpoint.")
     parser.add_argument(
         "--out-pu-floor",
         type=float,
@@ -268,6 +283,10 @@ def main() -> None:
     model, base_meta = load_hybrid_3d2d_teacher(base_ckpt_path, device=device)
     model.train()
     ema_model = copy.deepcopy(model).eval()
+    anchor_params: dict[str, torch.Tensor] | None = None
+    if args.anchor_l2 > 0.0:
+        anchor_params = {n: p.detach().clone() for n, p in model.named_parameters() if p.requires_grad}
+    base_state_cpu = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()} if args.auto_soup_alpha > 0.0 else None
 
     # Differential LR: gentle on depth_fusion + shared_encoder, faster on shared_decoder + task_heads
     back_params = list(model.depth_fusion.parameters()) + list(model.network.shared_encoder.parameters())
@@ -283,7 +302,12 @@ def main() -> None:
     train_dirs = [args.data_dir / "train"] + [d / "train" for d in args.extra_data_dirs]
     val_dirs = [args.data_dir / "val"] + [d / "val" for d in args.extra_data_dirs]
     train_ds = PeeledSlabDataset(
-        train_dirs, augment=True, blank_repeat=2, exclude_poisoned_0125_blank=True, continuous_rot_deg=args.continuous_rot_deg
+        train_dirs,
+        augment=True,
+        blank_repeat=2,
+        exclude_poisoned_0125_blank=True,
+        continuous_rot_deg=args.continuous_rot_deg,
+        vctomo_aug=args.vctomo_aug,
     )
     val_ds = PeeledSlabDataset(
         val_dirs, augment=False, blank_repeat=1, exclude_poisoned_0125_blank=True, continuous_rot_deg=0.0
@@ -336,7 +360,26 @@ def main() -> None:
             with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=(device.type == "cuda")):
                 lf = model(xb)
                 lr_out = model(torch.flip(xb, dims=[2])) if (random.random() < args.rev_prob) else None
-                loss, stats = compute_peel_reader_losses(lf, ink, sup, is_blank, logits_rev=lr_out)
+                loss, stats = compute_peel_reader_losses(
+                    lf,
+                    ink,
+                    sup,
+                    is_blank,
+                    logits_rev=lr_out,
+                    w_rev_fp=args.w_rev_fp,
+                    w_blank_topk=args.w_blank_topk,
+                )
+            if anchor_params is not None and args.anchor_l2 > 0.0:
+                anc_sq = torch.zeros((), device=device, dtype=torch.float32)
+                anc_n = 0
+                for nm, prm in model.named_parameters():
+                    if nm in anchor_params:
+                        diff = prm.float() - anchor_params[nm].float()
+                        anc_sq = anc_sq + (diff * diff).sum()
+                        anc_n += prm.numel()
+                loss_anc = args.anchor_l2 * (anc_sq / max(anc_n, 1))
+                loss = loss + loss_anc
+                stats["anchor"] = float(loss_anc.item())
 
             (loss / args.grad_accum).backward()
             if step % args.grad_accum == 0 or step == len(train_loader):
@@ -400,6 +443,18 @@ def main() -> None:
         if val_pr > best_val_pr:
             best_val_pr = val_pr
             _save_ckpt(best_path, ema_model.state_dict(), val_metrics, ep)
+            if base_state_cpu is not None and args.auto_soup_alpha > 0.0:
+                a = float(args.auto_soup_alpha)
+                ema_sd = ema_model.state_dict()
+                soup_sd: dict[str, torch.Tensor] = {}
+                for k, v_ft in ema_sd.items():
+                    v0 = base_state_cpu[k]
+                    if torch.is_floating_point(v_ft):
+                        soup_sd[k] = (a * v0.float() + (1.0 - a) * v_ft.detach().cpu().float()).to(v_ft.dtype)
+                    else:
+                        soup_sd[k] = v_ft.detach().cpu().clone()
+                soup_path = args.out_dir / f"{stem_prefix}_soup.pth"
+                _save_ckpt(soup_path, soup_sd, val_metrics, ep)
         (args.out_dir / "history.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
 
     print(f"[Phase 16B/17A] Done! Best val PR-AUC = {best_val_pr:.4f} -> {best_path}", flush=True)

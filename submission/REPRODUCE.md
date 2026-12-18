@@ -1,7 +1,7 @@
 # Vesuvius Challenge 3D Ink Detection Prize — Reproducible Submission Bundle
 
-Generated: `2026-12-18T01:29:54.593450+00:00`  
-Git Commit: `ccb961a3183cbd96acea170770fd811e8a18e391` (dirty=`True`)
+Generated: `2026-12-18T10:46:51.493203+00:00`  
+Git Commit: `04085306f82dc98447de16a482ca79ac166d8f8c` (dirty=`True`)
 
 ## Compliance Summary
 - **Strict Zero-Mesh / Zero-Segmentation / Zero-Umbilicus Inference:** `True`
@@ -14,10 +14,10 @@ Git Commit: `ccb961a3183cbd96acea170770fd811e8a18e391` (dirty=`True`)
 | Component | Path / Repo | SHA-256 | Base Clearance |
 |---|---|---|---|
 | Surface Backbone | `scrollprize/winding_surface_model_v2` | HF Hub (`ema_checkpoint.pt`) | `ALLOWED_COMPLIANT` |
-| Signed Normal + Fiber Head | `runs/phase16a_wsm_v2_signed_fiber_head_v2/best.pt` | `bd773da76cddda6d...` | Trained from scratch on compliant 14-scroll pool |
-| Peel Reader 1 | `runs/phase19b_argus_peel_v2/argus_peel_best.pth` | `a53fd0d9753fd7fa...` | `sgoutteb/argus-v3-rot` (`pu_floor=0.0`) |
-| Peel Reader 2 | `hf://domenicor046/reader-v4/reader-v4.pth` | `d3bf96b910916d0a...` | `domenicor046/reader-v4` (`pu_floor=0.25`) |
-| Peel Reader 3 | `hf://domenicor046/reader-v3/reader-v3.pth` | `ea405417450abd8a...` | `domenicor046/reader-v3` (`pu_floor=0.0`) |
+| Signed Normal + Fiber Head | `runs/phase20_release_v2/wsm_signed_fiber_head_v3.pt` | `b2720e2515804485...` | Trained from scratch on compliant 15-scroll pool (incl. `PHerc0175A` `116 keV` geometry) |
+| Peel Reader 1 | `runs/phase20_release_v2/reader_v4_peel_v3_soup.pth` | `0b9b495e6a1e907a...` | `domenicor046/reader-v4` (`pu_floor=0.0`) |
+| Peel Reader 2 | `runs/phase20_release_v2/argus_peel_v3_soup.pth` | `076649d797454fa3...` | `sgoutteb/argus-v3-rot` (`pu_floor=0.0`) |
+| Peel Reader 3 | `runs/phase20_release_v2/reader_v3_peel_v3_soup.pth` | `3b484238ba2e4be5...` | `domenicor046/reader-v3` (`pu_floor=0.0`) |
 
 ## Public Links
 - **Code Repository:** https://github.com/greenbrettmichael/vesuvius-3d-ink
@@ -44,7 +44,7 @@ PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run python scripts/predict_v
   --z-start 12688 --z-end 19032
 ```
 
-*(By default, `scripts/predict_volume.py` uses local checkpoints under `runs/` if present, and otherwise automatically downloads `wsm_signed_fiber_head_v2.pt` and `argus_peel_v2.pth` from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel` along with the upstream cleared weights.)*
+*(By default, `scripts/predict_volume.py` uses local checkpoints under `runs/phase20_release_v2/` if present, and otherwise automatically downloads `wsm_signed_fiber_head_v3.pt`, `reader_v4_peel_v3_soup.pth`, `argus_peel_v3_soup.pth`, and `reader_v3_peel_v3_soup.pth` from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel` along with the upstream cleared `scrollprize/winding_surface_model_v2` backbone.)*
 
 See also:
 - `submission/WRITEUP.md` — Concise method write-up & recommended 3-voxel recto rendering slab thickness.

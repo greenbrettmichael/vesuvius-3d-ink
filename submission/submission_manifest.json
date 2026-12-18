@@ -1,8 +1,8 @@
 {
-  "schema_version": "vesuvius-3d-ink-submission-v1",
-  "generated_at_utc": "2026-12-18T01:29:54.593450+00:00",
+  "schema_version": "vesuvius-3d-ink-submission-v2",
+  "generated_at_utc": "2026-12-18T10:46:51.493203+00:00",
   "git": {
-    "commit": "ccb961a3183cbd96acea170770fd811e8a18e391",
+    "commit": "04085306f82dc98447de16a482ca79ac166d8f8c",
     "dirty": true
   },
   "public_links": {
@@ -24,8 +24,8 @@
     "enable_verso_flip_recovery": true,
     "rot180_tta": "mean",
     "reader_weights": [
-      0.45,
-      0.3,
+      0.4,
+      0.35,
       0.25
     ]
   },
@@ -36,44 +36,40 @@
     },
     "wsm_signed_head": {
       "kind": "local_checkpoint",
-      "path": "runs/phase16a_wsm_v2_signed_fiber_head_v2/best.pt",
-      "size_bytes": 5476297,
-      "sha256": "bd773da76cddda6dd4c656fbede2dce454ad6db2142c4e3b3108fb5111388348",
+      "path": "runs/phase20_release_v2/wsm_signed_fiber_head_v3.pt",
+      "size_bytes": 5513969,
+      "sha256": "b2720e2515804485d99c2f8d3606b44c89d6f3d4b114f560811335f19b277cf5",
       "compliance_base_repo": null,
       "pu_floor": null,
-      "description": null
+      "description": "Phase 20A WSMSignedFiberHead-v3 (3D cross-layer H/V fiber anisotropy probes, 15-scroll compliant pool incl. PHerc0175A 116keV, val oriented_wsm_cos=0.9760)"
     },
     "readers": [
       {
         "kind": "local_checkpoint",
-        "path": "runs/phase19b_argus_peel_v2/argus_peel_best.pth",
-        "size_bytes": 138390367,
-        "sha256": "a53fd0d9753fd7fa24f6317042ed614824169d4f0fb658409e2bfebf5ff5fbd1",
+        "path": "runs/phase20_release_v2/reader_v4_peel_v3_soup.pth",
+        "size_bytes": 136562917,
+        "sha256": "0b9b495e6a1e907ac1b1c8d83e9972a2aa78c3fc3152a494588c01365bdf9a8f",
+        "compliance_base_repo": "domenicor046/reader-v4",
+        "pu_floor": 0.0,
+        "description": "Phase 20B peel-matched D4+Anchor-L2+vctomo-aug 35/65 weight soup from domenicor046/reader-v4 (VAL PR=0.7157, ROC=0.8085, fp16 storage)"
+      },
+      {
+        "kind": "local_checkpoint",
+        "path": "runs/phase20_release_v2/argus_peel_v3_soup.pth",
+        "size_bytes": 136559133,
+        "sha256": "076649d797454fa33480de0520db07fe9971ae409f2ec84aa846da88c7f11a1c",
         "compliance_base_repo": "sgoutteb/argus-v3-rot",
         "pu_floor": 0.0,
-        "description": "Phase 16B/17A peel-matched D4-invariant fine-tune from sgoutteb/argus-v3-rot (ep=5)"
+        "description": "Phase 20B peel-matched D4+Anchor-L2+vctomo-aug 35/65 weight soup from sgoutteb/argus-v3-rot (VAL PR=0.8001, ROC=0.8640, fp16 storage)"
       },
       {
-        "kind": "hf_cleared_reader",
-        "name": "reader-v4",
-        "path": "hf://domenicor046/reader-v4/reader-v4.pth",
-        "compliance_base_repo": "domenicor046/reader-v4",
-        "revision": null,
-        "pu_floor": 0.25,
-        "size_bytes": 138383307,
-        "sha256": "d3bf96b910916d0a9653aaaf11d6033cbc17b3db32c0130a56084917fab8fecb",
-        "description": "Cleared HF reader reader-v4 (domenicor046/reader-v4/reader-v4.pth)"
-      },
-      {
-        "kind": "hf_cleared_reader",
-        "name": "reader-v3",
-        "path": "hf://domenicor046/reader-v3/reader-v3.pth",
+        "kind": "local_checkpoint",
+        "path": "runs/phase20_release_v2/reader_v3_peel_v3_soup.pth",
+        "size_bytes": 136559269,
+        "sha256": "3b484238ba2e4be52af45aafcb421266d6b9f1402a78b13d655ec2eaf7e5e680",
         "compliance_base_repo": "domenicor046/reader-v3",
-        "revision": null,
         "pu_floor": 0.0,
-        "size_bytes": 138379659,
-        "sha256": "ea405417450abd8ace1b8ff79ebce3adb646c5e48ab95da46844d77efe984d8a",
-        "description": "Cleared HF reader reader-v3 (domenicor046/reader-v3/reader-v3.pth)"
+        "description": "Phase 20B peel-matched D4+Anchor-L2+vctomo-aug 35/65 weight soup from domenicor046/reader-v3 (VAL PR=0.7954, ROC=0.8518, fp16 storage)"
       }
     ]
   },

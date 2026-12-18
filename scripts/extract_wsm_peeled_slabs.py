@@ -68,7 +68,7 @@ def _extract_split(
         ink_np = d["ink_target"].astype(np.int8)  # -1 ignore, 0 bg, 1 ink
         gt_n_np = d["recto_normal"].astype(np.float32)  # (3, D, H, W)
         sh_np = d["sheet_mask"].astype(np.float32)
-        meta_raw = str(d["meta"].item()) if "meta" in d.files else "{}"
+        meta_raw = str(d["meta_json"].item()) if "meta_json" in d.files else (str(d["meta"].item()) if "meta" in d.files else "{}")
         try:
             meta = json.loads(meta_raw)
         except Exception:

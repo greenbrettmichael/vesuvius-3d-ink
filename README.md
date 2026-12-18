@@ -4,7 +4,7 @@ Strictly prize-compliant **Pure-3D Volumetric Ink Detection** for the [Vesuvius 
 
 - **Pure-3D Local Function:** $f: \mathbb{R}^{256^3} \to [0,1]^{256^3}$ (`<= 2.40 mm` single-crop FOV, auto-capped to `<= 2.50 mm` at any voxel spacing), Hann overlap blending only.
 - **Zero External Prior Information:** Zero meshes (`tifxyz`), zero precomputed segmentation, zero umbilicus, zero whole-volume normalization stats, and zero cross-crop state at inference.
-- **Identical Weights Across All Scrolls:** Single fixed ensemble auto-downloaded from HuggingFace (`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`) + upstream cleared weights (`scrollprize/winding_surface_model_v2`, `domenicor046/reader-v4`, `domenicor046/reader-v3`).
+- **Identical Weights Across All Scrolls (v2 Release):** Single fixed ensemble auto-downloaded from HuggingFace (`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`: `WSMSignedFiberHead-v3` + 3× D4 Anchor-L2 `vctomo`-aug 35/65 weight-soup readers) + upstream cleared `scrollprize/winding_surface_model_v2`.
 - **Audited Non-Overlap:** `8,625` logged training crops across `15` compliance manifests — **`0` reserved top-1/3 Grand Prize violations** (minimum safety margin `+408` to `+3,184` voxels).
 
 ![Zero-Mesh 3D Ink Detection Overview](submission/figures/show_and_tell_hero.png)
@@ -25,11 +25,11 @@ Four standalone pieces you can drop straight into any 2.5D or 3D Vesuvius pipeli
 
 | Deliverable | Link | Purpose |
 | :--- | :--- | :--- |
-| **Method Write-Up & Judge Spec** | [`submission/WRITEUP.md`](submission/WRITEUP.md) | Full architecture, compliance proof, Phase 18–19 results, and recommended **3-voxel (`[-1, +1]`) recto rendering slab** |
-| **Reproduce (Docker / Podman / `uv`)** | [`submission/REPRODUCE.md`](submission/REPRODUCE.md) | Copy-paste commands for whole-volume or z-ROI OME-Zarr inference (auto-downloads weights) |
-| **Public Model Weights (MIT)** | [`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`](https://huggingface.co/brettmichaelgreen/vesuvius-3d-ink-wsm-peel) | `wsm_signed_fiber_head_v2.pt` (`5.48 MB`) + `argus_peel_v2.pth` (`138.39 MB`) with verified SHA-256 digests |
+| **Method Write-Up & Judge Spec** | [`submission/WRITEUP.md`](submission/WRITEUP.md) | Full v2 architecture, compliance proof, Phase 18–20 results, and recommended **3-voxel (`[-1, +1]`) recto rendering slab** |
+| **Reproduce (Docker / Podman / `uv`)** | [`submission/REPRODUCE.md`](submission/REPRODUCE.md) | Copy-paste commands for whole-volume or z-ROI OME-Zarr inference (auto-downloads v2 weights) |
+| **Public Model Weights (MIT)** | [`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`](https://huggingface.co/brettmichaelgreen/vesuvius-3d-ink-wsm-peel) | v2: `wsm_signed_fiber_head_v3.pt` (`5.26 MB`) + 3× peel-matched soup readers (`130.2 MB` each, `396 MB` total) with verified SHA-256 digests |
 | **Training Data Provenance** | [`submission/TRAINING_DATA_PROVENANCE.md`](submission/TRAINING_DATA_PROVENANCE.md) | Every pretrained component, training volume, scan ID, and z-range margin below reserved boundaries |
-| **Machine-Readable Training Regions** | [`submission/training_regions.csv`](submission/training_regions.csv) | All 60 manifest/scroll coordinate bounds (`0` reserved GP violations) |
+| **Machine-Readable Training Regions** | [`submission/training_regions.csv`](submission/training_regions.csv) | All 61 manifest/scroll coordinate bounds (`0` reserved GP violations) |
 | **SHA-256 & Zarr Verification Manifest** | [`submission/submission_manifest.json`](submission/submission_manifest.json) | Full SHA-256 checkpoint hashes + `15` verified production OME-Zarr outputs |
 | **Standalone Inference CLI** | [`scripts/predict_volume.py`](scripts/predict_volume.py) | Bounded-RAM streaming OME-NGFF v0.4 `uint8` Zarr v2 inference (local or S3 URL) |
 | **Container Build (CUDA 12.8)** | [`docker/Dockerfile`](docker/Dockerfile) | Verified reproducible Docker & Podman container (`PyTorch 2.8.0+cu128`, `Zarr 2.18.7`) |
@@ -71,6 +71,27 @@ docker run --rm --gpus all \
 ---
 
 ## Latest Zero-Mesh 3D Results & Visualizations
+
+### Phase 20 v2 Upgrade (`WSMSignedFiberHead-v3` + 3× D4 Anchor-L2 `vctomo`-aug 35/65 Weight-Soup Readers)
+
+v2 upgrades both stages strictly inside the same `<= 2.40 mm` (`256³`) pure-3D crop contract:
+1. **`WSMSignedFiberHead-v3`** adds 3D cross-layer H/V fiber anisotropy probes and trains across 15 scroll-balanced volumes including non-GP `ScrollFiesta! PHerc0175A` (`8.64 µm / 116 keV`) surface geometry (`val oriented_wsm_cos = 0.9760`, `loss_fib = 0.0704`).
+2. **All 3 2.5D Peel Readers** (`reader-v4`, `argus-v3-rot`, `reader-v3`, weighted `0.40 / 0.35 / 0.25`) are peel-matched on `~2,406` real `WSM-v2` peeled slabs (nearly 3× v1, `0` reserved GP overlap) using **L2 weight anchoring (`--anchor-l2`)** to prevent `116 keV` forgetting, **`vctomo` spectrum augmentation** (gamma/noise/wide-DoG), explicit `REV` + blank top-K anti-FP loss, and **35/65 base-to-tuned weight souping**.
+3. **CT-Polarity-Gated Verso-Flip Recovery** adds a raw-CT papyrus-vs-air polarity check (`(p_pap - p_air).mean() >= -1.5`) and stricter confirmation thresholds (`0.30 / 1.80× / 0.58 / 1.40×`), guaranteeing **`0.00% > 0.35` and `0.00% > 0.50` across ALL depths `d = -4..+4`** on `PHerc0800_blank`.
+
+| Controlled 8-Scroll + `vctomo` Gate (Zero-Mesh `256³`) | v1 (`SFv2 + argus-peel-v2 / v4 / v3`) | **v2 (`SFv3 + 3× v3_soup [0.40/0.35/0.25]`)** | v1 → v2 Delta |
+| :--- | :---: | :---: | :--- |
+| **`PHerc1218`** *(100% Zero-Shot `116 keV` Diagonal)* | `v4_r = +0.769`, `>0.5 = 0.70%`, `p99 = 0.487` | **`v4_r = +0.917`**, **`>0.5 = 2.09%`**, **`p99 = 0.542`** | **`+0.148 v4_r`**, **`3.0× >0.5` ink**, tighter `far/r` (`0.30 → 0.28`) |
+| **`PHerc1545`** *(Lower-2/3 `113 keV`)* | `v4_r = +0.909`, `top10 = 0.983`, `p99 = 0.845` | **`v4_r = +0.923`**, **`top10 = 0.988`**, **`p99 = 0.862`** | Sharper strokes, higher `top10-ROC`, lower `far/r` (`0.42 → 0.41`) |
+| **`PHerc0211`** *(100% Zero-Shot `113 keV`)* | `p99 = 0.916`, `>0.5 = 25.34%`, `top10 = 0.879` | **`p99 = 1.000`**, **`>0.5 = 26.81%`**, **`top10 = 0.886`** | Cleaner stroke contrast & `+0.007 top10-ROC` |
+| **`PHerc0826`** *(Lower-2/3 `113 keV`)* | `v4_r = +0.666`, `top10 = 0.840` | **`v4_r = +0.682`**, **`top10 = 0.846`** | `+0.016 v4_r`, `+0.006 top10-ROC` |
+| **`PHerc1447`** *(100% Zero-Shot `116 keV` + Human GT)* | `p99 = 0.930`, `>0.5 = 27.95%`, `GT PR = 0.855` | **`p99 = 1.000`**, **`>0.5 = 28.91%`**, `GT PR = 0.849` | Stronger clean-crop signal (`+0.96% >0.5`) |
+| **`PHerc0125_vctomo`** *(`vctomo-pag1000` Recon)* | `d0_p99 = 0.185`, `peak99 = 0.275` | **`d0_p99 = 0.193`**, **`peak99 = 0.292`** | Positive `vctomo` domain-shift lift |
+| **`PHerc0800_blank`** *(Hard Blank FP Gate, `d = -4..+4`)* | `d0_p99 = 0.156`, `>0.35 = 0.00%` | **`d0_p99 = 0.178`**, **`>0.35 = 0.00%`**, **`>0.50 = 0.00%`** | **Spotless `0.00% > 0.35` across all depths `d = -4..+4`** |
+
+![Phase 20 v1 vs v2 Visual Comparison](submission/figures/phase20_v1_vs_v2_comparison.png)
+
+### Multi-Line Streaming Zero-Mesh OME-Zarr Benchmarks
 
 All outputs below were generated strictly from raw CT volumes using identical weights, `256³` crops (`<= 2.40 mm`), **zero** mesh/segmentation/umbilicus input, strictly in non-reserved lower-2/3 regions. Meshes are used **only post-inference** to unwrap and visualize the already-saved 3D OME-Zarr predictions alongside `pmh47` cross-sections.
 

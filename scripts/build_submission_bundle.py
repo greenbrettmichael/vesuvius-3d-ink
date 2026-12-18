@@ -181,7 +181,7 @@ def build_bundle(
     zarr_records = audit_ome_zarr_outputs(run_dirs)
 
     bundle = {
-        "schema_version": "vesuvius-3d-ink-submission-v1",
+        "schema_version": "vesuvius-3d-ink-submission-v2",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "git": git_head_info(REPO_ROOT),
         "public_links": {
@@ -231,7 +231,7 @@ Git Commit: `{bundle['git']['commit']}` (dirty=`{bundle['git']['dirty']}`)
 | Component | Path / Repo | SHA-256 | Base Clearance |
 |---|---|---|---|
 | Surface Backbone | `scrollprize/winding_surface_model_v2` | HF Hub (`ema_checkpoint.pt`) | `ALLOWED_COMPLIANT` |
-| Signed Normal + Fiber Head | `{ckpt_records['wsm_signed_head']['path']}` | `{ckpt_records['wsm_signed_head']['sha256'][:16]}...` | Trained from scratch on compliant 14-scroll pool |
+| Signed Normal + Fiber Head | `{ckpt_records['wsm_signed_head']['path']}` | `{ckpt_records['wsm_signed_head']['sha256'][:16]}...` | Trained from scratch on compliant 15-scroll pool (incl. `PHerc0175A` `116 keV` geometry) |
 """ + "\n".join(
         f"| Peel Reader {i+1} | `{r['path']}` | `{r['sha256'][:16]}...` | `{r['compliance_base_repo']}` (`pu_floor={r['pu_floor']}`) |"
         for i, r in enumerate(ckpt_records["readers"])
@@ -262,7 +262,7 @@ PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run python scripts/predict_v
   --z-start 12688 --z-end 19032
 ```
 
-*(By default, `scripts/predict_volume.py` uses local checkpoints under `runs/` if present, and otherwise automatically downloads `wsm_signed_fiber_head_v2.pt` and `argus_peel_v2.pth` from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel` along with the upstream cleared weights.)*
+*(By default, `scripts/predict_volume.py` uses local checkpoints under `runs/phase20_release_v2/` if present, and otherwise automatically downloads `wsm_signed_fiber_head_v3.pt`, `reader_v4_peel_v3_soup.pth`, `argus_peel_v3_soup.pth`, and `reader_v3_peel_v3_soup.pth` from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel` along with the upstream cleared `scrollprize/winding_surface_model_v2` backbone.)*
 
 See also:
 - `submission/WRITEUP.md` — Concise method write-up & recommended 3-voxel recto rendering slab thickness.
@@ -276,17 +276,17 @@ See also:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build & audit reproducible 3D Ink Prize submission bundle.")
     parser.add_argument("--out-dir", type=Path, default=Path("submission"))
-    parser.add_argument("--wsm-signed-head-ckpt", type=Path, default=Path("runs/phase16a_wsm_v2_signed_fiber_head_v2/best.pt"))
+    parser.add_argument("--wsm-signed-head-ckpt", type=Path, default=Path("runs/phase20_release_v2/wsm_signed_fiber_head_v3.pt"))
     parser.add_argument(
         "--readers",
         nargs="+",
         default=[
-            "runs/phase19b_argus_peel_v2/argus_peel_best.pth",
-            "reader-v4",
-            "reader-v3",
+            "runs/phase20_release_v2/reader_v4_peel_v3_soup.pth",
+            "runs/phase20_release_v2/argus_peel_v3_soup.pth",
+            "runs/phase20_release_v2/reader_v3_peel_v3_soup.pth",
         ],
     )
-    parser.add_argument("--reader-weights", nargs="+", type=float, default=[0.45, 0.30, 0.25])
+    parser.add_argument("--reader-weights", nargs="+", type=float, default=[0.40, 0.35, 0.25])
     parser.add_argument("--rot180-tta", default="mean")
     parser.add_argument(
         "--run-dirs",

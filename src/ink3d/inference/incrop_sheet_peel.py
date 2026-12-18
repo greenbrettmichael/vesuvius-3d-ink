@@ -641,10 +641,10 @@ def read_peeled_sheets_multireader(
     rot180_tta_mode: Literal["off", "mean", "rms", "max"] = "off",
     enable_directional_gate: bool = True,
     enable_verso_flip_recovery: bool = False,
-    verso_flip_min_p99: float = 0.25,
-    verso_flip_ratio: float = 1.60,
+    verso_flip_min_p99: float = 0.30,
+    verso_flip_ratio: float = 1.80,
     verso_shift_vox: float = 5.0,
-    verso_confirm_min_p99: float = 0.45,
+    verso_confirm_min_p99: float = 0.58,
     sheet_smooth_sigma: float = 1.0,
     tile_hw: int = 384,
     stride: int = 192,
@@ -853,12 +853,25 @@ def read_peeled_sheets_multireader(
             batch_size=batch_size,
         )
         # Update only sheets where re-centered recto reading confirms strong directional ink (>= verso_confirm_min_p99)
+        # AND passes raw-CT papyrus-vs-air physical polarity (prevents false flips on blank scrolls like PHerc0800!)
+        ct_has_contrast = float(ct.std().item()) > 1.0
         for j, k in enumerate(flipped_ids):
             mk = new_msk[j]
             if int(mk.sum().item()) >= 256:
+                if ct_has_contrast:
+                    p_pap = 0.5 * (
+                        _sample_trilinear_3d(ct, new_pts[j] - 1.5 * new_nrm[j])
+                        + _sample_trilinear_3d(ct, new_pts[j] - 3.0 * new_nrm[j])
+                    )
+                    p_air = 0.5 * (
+                        _sample_trilinear_3d(ct, new_pts[j] + 1.5 * new_nrm[j])
+                        + _sample_trilinear_3d(ct, new_pts[j] + 3.0 * new_nrm[j])
+                    )
+                    if float((p_pap[mk] - p_air[mk]).mean().item()) < -1.5:
+                        continue
                 q_new = float(torch.quantile(sub_probs[j][mk], 0.99).item())
                 q_old = float(torch.quantile(out[k][sheets.masks[k]], 0.99).item())
-                if q_new >= max(float(verso_confirm_min_p99), q_old * 1.20):
+                if q_new >= max(float(verso_confirm_min_p99), q_old * 1.40):
                     sheets.points[k] = new_pts[j]
                     sheets.normals[k] = new_nrm[j]
                     sheets.masks[k] = mk

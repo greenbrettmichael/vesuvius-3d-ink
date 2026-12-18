@@ -66,7 +66,8 @@ class Cube192SignedGeomDataset(Dataset):
     def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
         d = np.load(self.files[idx])
         ct = d["ct"].astype(np.float32)  # (192, 192, 192)
-        nrm = d["recto_normal"].astype(np.float32)  # (3, 192, 192, 192)
+        nrm_raw = d["recto_normal"]
+        nrm = (nrm_raw.astype(np.float32) / 127.0) if nrm_raw.dtype == np.int8 else nrm_raw.astype(np.float32)  # (3, 192, 192, 192)
         sh = d["sheet_mask"].astype(np.float32)  # (192, 192, 192)
 
         S = int(ct.shape[0])
