@@ -271,6 +271,7 @@ def peel_sheets_subvoxel(
     smooth_sigma: float = 1.6,
     max_peaks_per_col: int = 24,
     patch_hw: int | None = None,
+    enable_ct_polarity_flip: bool = True,
 ) -> PeeledSheets | None:
     """Peel sub-voxel 2D sheets directly from a single crop's `(band, signed_normal)`.
 
@@ -410,8 +411,17 @@ def peel_sheets_subvoxel(
         if int(mask_full.sum().item()) < min_area_px:
             continue
 
-        # Optional single-crop physical polarity guard: papyrus (d=-3..-1) must be denser than air (d=+1..+3)
-        if ct is not None:
+        # Orient peeled sheet normal:
+        # - When using learned per-voxel signed normals (WSMSignedFiberHead, enable_ct_polarity_flip=False),
+        #   trust the local learned signed normal directly so a -1..-2 vox ridge offset inside a 3-vox
+        #   sheet never triggers a false CT-polarity flip (which broke PHerc0139_w044: cos +0.978 -> -0.995!).
+        # - When using unsigned surface models (enable_ct_polarity_flip=True), use raw-CT papyrus>air guard.
+        if not enable_ct_polarity_flip:
+            learned_n = _sample_trilinear_3d(normal, pts)  # (3, H, W)
+            dot_ln = (nrm[..., 0] * learned_n[0] + nrm[..., 1] * learned_n[1] + nrm[..., 2] * learned_n[2])
+            if float(dot_ln[mask_full].mean().item()) < 0.0:
+                nrm = -nrm
+        elif ct is not None:
             ct_pap = torch.stack([_sample_trilinear_3d(ct, pts + float(d) * nrm) for d in (-3, -2, -1)]).mean(0)
             ct_air = torch.stack([_sample_trilinear_3d(ct, pts + float(d) * nrm) for d in (1, 2, 3)]).mean(0)
             diff = float((ct_pap[mask_full] - ct_air[mask_full]).mean().item())
@@ -645,6 +655,7 @@ def read_peeled_sheets_multireader(
     verso_flip_ratio: float = 1.80,
     verso_shift_vox: float = 5.0,
     verso_confirm_min_p99: float = 0.58,
+    verso_max_old_p99: float = 0.35,
     sheet_smooth_sigma: float = 1.0,
     tile_hw: int = 384,
     stride: int = 192,
@@ -823,7 +834,11 @@ def read_peeled_sheets_multireader(
                 r2 = _rotate_tensor_2d_gpu(r2[None], ang, mode="bilinear")[0]
             q_fwd = float(torch.quantile(p2_clean[mask_k], 0.99).item())
             q_rev = float(torch.quantile((r2 * mask_f).clamp(0.0, 1.0)[mask_k], 0.99).item())
-            if q_rev >= verso_flip_min_p99 and q_rev > verso_flip_ratio * max(q_fwd, 0.05):
+            if (
+                q_fwd < float(verso_max_old_p99)
+                and q_rev >= verso_flip_min_p99
+                and q_rev > verso_flip_ratio * max(q_fwd, 0.05)
+            ):
                 flipped_ids.append(k)
 
     # 4. In-crop verso-face recovery: when WSM-v2 lands on the verso face of an inked sheet
@@ -867,7 +882,20 @@ def read_peeled_sheets_multireader(
                         _sample_trilinear_3d(ct, new_pts[j] + 1.5 * new_nrm[j])
                         + _sample_trilinear_3d(ct, new_pts[j] + 3.0 * new_nrm[j])
                     )
-                    if float((p_pap[mk] - p_air[mk]).mean().item()) < -1.5:
+                    new_ct_pol = float((p_pap[mk] - p_air[mk]).mean().item())
+                    ok_m = sheets.masks[k]
+                    op_pap = 0.5 * (
+                        _sample_trilinear_3d(ct, sheets.points[k] - 1.5 * sheets.normals[k])
+                        + _sample_trilinear_3d(ct, sheets.points[k] - 3.0 * sheets.normals[k])
+                    )
+                    op_air = 0.5 * (
+                        _sample_trilinear_3d(ct, sheets.points[k] + 1.5 * sheets.normals[k])
+                        + _sample_trilinear_3d(ct, sheets.points[k] + 3.0 * sheets.normals[k])
+                    )
+                    old_ct_pol = float((op_pap[ok_m] - op_air[ok_m]).mean().item())
+                    # Require positive new polarity AND never jump from a stronger open-air recto interface
+                    # (e.g. PHerc1447 old_ct_pol=+26..+75) onto a weaker/neighbor interface.
+                    if new_ct_pol < max(-1.5, old_ct_pol - 5.0):
                         continue
                 q_new = float(torch.quantile(sub_probs[j][mk], 0.99).item())
                 q_old = float(torch.quantile(out[k][sheets.masks[k]], 0.99).item())
@@ -904,10 +932,15 @@ def splat_sheets_to_crop(
         return z, z
 
     stride = torch.tensor([side * side, side, 1], device=device, dtype=torch.long)
-    mid_depth = float(np.median(np.asarray(slab_offsets, dtype=np.float32)))
+    offs_arr = np.asarray(slab_offsets, dtype=np.float32)
+    mid_depth = float(np.median(offs_arr))
+    use_gauss = len(slab_offsets) >= 4
     for depth in slab_offsets:
-        # Center-weighted splat (1.0 at center offset, 0.65 at flanks) for crisp single-sheet depth peak
-        d_wt = 1.0 if abs(float(depth) - mid_depth) < 1e-4 else 0.65
+        # Smooth Gaussian depth kernel for >=4 taps eliminates voxel contour rings & swiss-cheese holes
+        if use_gauss:
+            d_wt = math.exp(-0.5 * ((float(depth) - mid_depth) / 1.10) ** 2)
+        else:
+            d_wt = 1.0 if abs(float(depth) - mid_depth) < 1e-4 else 0.65
         q = p + float(depth) * n
         low = q.floor()
         frac = q - low
@@ -1317,7 +1350,7 @@ class InCropSheetPeelPredictor:
         sheet_smooth_sigma: float = 1.0,
         slab_offsets: Sequence[float] = (-1.0, 0.0, 1.0),
         atlas_slab_offsets: Sequence[float] = (-0.5, 0.5, 1.5),
-        wsm_slab_offsets: Sequence[float] = (-0.5, 0.5, 1.5),
+        wsm_slab_offsets: Sequence[float] = (-1.25, -0.5, 0.25, 1.0, 1.75),
     ) -> None:
         self.surface_model = surface_model
         self.atlas_surface_model = atlas_surface_model
@@ -1383,6 +1416,7 @@ class InCropSheetPeelPredictor:
             phase_link_tol=self.phase_link_tol,
             fiber_link_weight=self.fiber_link_weight,
             band_thresh=self.band_thresh,
+            enable_ct_polarity_flip=(self.wsm_signed_head is None),
         )
         if sheets is None:
             return None, None, 0

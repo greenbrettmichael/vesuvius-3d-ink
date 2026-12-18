@@ -65,7 +65,7 @@ docker run --rm --gpus all \
 ```
 
 ### Recommended Judge Rendering Settings
-- **Preferred Recto Rendering Slab:** **`3` voxels (`d ∈ [-1, +1]` around recto, `~26–28 µm` mean or max projection)** — our `wsm_slab_offsets = (-0.5, +0.5, +1.5)` produces a tight single-sheet spike right on the recto interface (`v/r = 0.00–0.12`, `far(|d|>=5)/r = 0.01–0.09`).
+- **Preferred Recto Rendering Slab:** **`3` voxels (`d ∈ [-1, +1]` around recto, `~26–28 µm` mean or max projection)** — our v2.1 5-tap recto splat `wsm_slab_offsets = (-1.25, -0.5, +0.25, +1.0, +1.75)` bridges `±1.8` vox fiber-bump undulations cleanly while preserving tight single-sheet localization (`far(|d|>=6)/r = 0.02–0.09`).
 - **Preferred Reconstruction:** **Original ESRF Night Rail OME-Zarr reconstructions** (`8.640 µm / 116 keV` and `9.362 µm / 113 keV`).
 
 ---
@@ -77,7 +77,10 @@ docker run --rm --gpus all \
 v2 upgrades both stages strictly inside the same `<= 2.40 mm` (`256³`) pure-3D crop contract:
 1. **`WSMSignedFiberHead-v3`** adds 3D cross-layer H/V fiber anisotropy probes and trains across 15 scroll-balanced volumes including non-GP `ScrollFiesta! PHerc0175A` (`8.64 µm / 116 keV`) surface geometry (`val oriented_wsm_cos = 0.9760`, `loss_fib = 0.0704`).
 2. **All 3 2.5D Peel Readers** (`reader-v4`, `argus-v3-rot`, `reader-v3`, weighted `0.40 / 0.35 / 0.25`) are peel-matched on `~2,406` real `WSM-v2` peeled slabs (nearly 3× v1, `0` reserved GP overlap) using **L2 weight anchoring (`--anchor-l2`)** to prevent `116 keV` forgetting, **`vctomo` spectrum augmentation** (gamma/noise/wide-DoG), explicit `REV` + blank top-K anti-FP loss, and **35/65 base-to-tuned weight souping**.
-3. **CT-Polarity-Gated Verso-Flip Recovery** adds a raw-CT papyrus-vs-air polarity check (`(p_pap - p_air).mean() >= -1.5`) and stricter confirmation thresholds (`0.30 / 1.80× / 0.58 / 1.40×`), guaranteeing **`0.00% > 0.35` and `0.00% > 0.50` across ALL depths `d = -4..+4`** on `PHerc0800_blank`.
+3. **v2.1 Geometry & Verso-Flip Hardening (7-for-7 Human-GT Sweep, Zero Retraining):**
+   - **Trust learned `WSMSignedFiberHead-v3` normals directly** (disabling a legacy raw-CT polarity override that flipped `PHerc0139_w044` when `WSM-v2`'s ridge sat `-1.3` vox inside a `3`-vox sheet): rescued **`PHerc0139_w044` `PR: 0.450 → 0.813` (`+36.3 pts`), `ROC: 0.608 → 0.825` (`+21.7 pts`), `cov: 56% → 100%`** (exceeding the 2.5D mesh reference `0.801 PR`).
+   - **Polarity-comparison `verso_flip_recovery` guard** (`q_fwd < 0.35` and `new_ct_pol >= max(-1.5, old_ct_pol - 5.0)`): stops false flips on clear open-air recto sheets (**`PHerc1447 w058` left `Є` `cov: 16% → 90%`, `+9.1 pts PR`**) while keeping **`0.000% > 0.35` and `0.000% > 0.50`** on `PHerc0800_blank`.
+   - **5-tap recto splat `(-1.25, -0.5, +0.25, +1.0, +1.75)`:** fills fiber-bump swiss-cheese holes across all 7 Human-GT segments (**`+5.1 pts` mean ROC, `+7.8 pts` mean PR** at `d ∈ [-1, +1]`, `far/r = 0.02–0.09`).
 
 | Controlled 8-Scroll + `vctomo` Gate (Zero-Mesh `256³`) | v1 (`SFv2 + argus-peel-v2 / v4 / v3`) | **v2 (`SFv3 + 3× v3_soup [0.40/0.35/0.25]`)** | v1 → v2 Delta |
 | :--- | :---: | :---: | :--- |

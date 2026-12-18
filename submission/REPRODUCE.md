@@ -1,7 +1,7 @@
 # Vesuvius Challenge 3D Ink Detection Prize — Reproducible Submission Bundle
 
-Generated: `2026-12-18T10:46:51.493203+00:00`  
-Git Commit: `04085306f82dc98447de16a482ca79ac166d8f8c` (dirty=`True`)
+Generated: `2026-12-18T16:40:00.749026+00:00`  
+Git Commit: `5e5f321b40f4cad797fba237a1741d2466301881` (dirty=`True`)
 
 ## Compliance Summary
 - **Strict Zero-Mesh / Zero-Segmentation / Zero-Umbilicus Inference:** `True`

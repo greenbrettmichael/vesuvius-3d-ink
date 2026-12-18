@@ -166,10 +166,15 @@ def test_v2_hf_weights_map_and_hardened_verso_flip_defaults():
     ):
         assert HF_WEIGHTS_FILENAME_MAP[fname] == fname
 
-    # Verify hardened verso-flip thresholds preventing PHerc0800_blank off-plane false flips
+    # Verify hardened verso-flip thresholds & v2.1 5-tap recto splat defaults
     import inspect
+    from ink3d.inference.incrop_sheet_peel import InCropSheetPeelPredictor
 
     sig = inspect.signature(read_peeled_sheets_multireader)
     assert sig.parameters["verso_flip_min_p99"].default >= 0.30
     assert sig.parameters["verso_flip_ratio"].default >= 1.80
     assert sig.parameters["verso_confirm_min_p99"].default >= 0.58
+    assert sig.parameters["verso_max_old_p99"].default <= 0.35
+
+    sig_p = inspect.signature(InCropSheetPeelPredictor.__init__)
+    assert tuple(sig_p.parameters["wsm_slab_offsets"].default) == (-1.25, -0.5, 0.25, 1.0, 1.75)

@@ -1,8 +1,8 @@
 {
   "schema_version": "vesuvius-3d-ink-submission-v2",
-  "generated_at_utc": "2026-12-18T10:46:51.493203+00:00",
+  "generated_at_utc": "2026-12-18T16:40:00.749026+00:00",
   "git": {
-    "commit": "04085306f82dc98447de16a482ca79ac166d8f8c",
+    "commit": "5e5f321b40f4cad797fba237a1741d2466301881",
     "dirty": true
   },
   "public_links": {
