@@ -77,31 +77,34 @@ Executed end-to-end through our exact bounded-RAM submission streaming engine (`
 | **`PHerc0125`** *(Phase 19 Verso-Flip)* | `7.2 × 14.4 mm` | `96` | `-2` | **`0.38` (`0.3%`)** | **`+0.126`** | `0.484` | `0.17` | `0.21` | Rescued from total miss (`v4_r: -0.150 -> +0.825, top10: 0.965` on clean crop) |
 | **`PHerc0800_blank`** *(Phase 19 Gate)* | `256³` Control | — | — | **`0.152` (`0.00%`)** | — | — | **`0.04`** | — | **`0.00% > 0.35`, `max = 0.161`** — zero FP regression from verso-flip recovery |
 
+### Visual Proofs (Strictly Non-Reserved Lower-2/3 GP Regions, Zero Mesh Input)
+- [`submission/figures/pherc0211_multiline_zero_mesh.png`](./figures/pherc0211_multiline_zero_mesh.png) — Zero-shot `PHerc0211` (`9.6 × 19.2 mm`, ~14–16 readable Greek letters across 2 lines, `v/r = 0.10`, `far/r = 0.01`).
+- [`submission/figures/pherc1447_multiline_human_gt.png`](./figures/pherc1447_multiline_human_gt.png) — Zero-shot `PHerc1447` (`8.8 × 13.3 mm`, held-out human GT `ROC = 0.809 / PR = 0.685`, `v/r = 0.09`, `far/r = 0.02`).
+- [`submission/figures/pherc0358_multiline_phase19.png`](./figures/pherc0358_multiline_phase19.png) — Zero-shot `PHerc0358` (`7.2 × 14.4 mm`, Phase 19 `>0.5 = 3.0%`, `v/r = 0.06`, `far/r = 0.06`).
+- [`submission/figures/pherc1545_multiline_phase19.png`](./figures/pherc1545_multiline_phase19.png) — Lower-2/3 `PHerc1545` (`7.2 × 14.4 mm`, Phase 19 `p99 = 0.70`, `top10-ROC = 0.807`).
+- [`submission/figures/pherc0826_multiline_zero_mesh.png`](./figures/pherc0826_multiline_zero_mesh.png) — Lower-2/3 `PHerc0826` (`7.2 × 14.4 mm`, `top10-ROC = 0.788`, `v/r = 0.11`).
+- [`submission/figures/pherc0800_blank_fp_control.png`](./figures/pherc0800_blank_fp_control.png) — Blank FP control `PHerc0800_blank` (`3.3 × 17.7 mm`, snow-white `0.0% > 0.50`, `p99 = 0.17`).
+
 ---
 
 ## 4. Running Inference on Any Whole Volume or z-ROI
 
 ### Native Python (`uv`)
 ```bash
-# Run on a reserved top-1/3 z-ROI (or omit --z-start/--z-end for the whole volume):
+# Run on a reserved top-1/3 z-ROI (or omit --z-start/--z-end for the whole volume).
+# Auto-downloads custom weights from brettmichaelgreen/vesuvius-3d-ink-wsm-peel by default:
 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run python scripts/predict_volume.py \
   --input-zarr /path/to/PHerc0211.zarr \
   --output-zarr /path/to/PHerc0211_ink3d.ome.zarr \
-  --z-start 12688 --z-end 19032 \
-  --wsm-signed-head-ckpt runs/phase16a_wsm_v2_signed_fiber_head_v2/best.pt \
-  --readers runs/phase19b_argus_peel_v2/argus_peel_best.pth \
-  --readers reader-v4 --readers reader-v3 \
-  --reader-weights 0.45 --reader-weights 0.30 --reader-weights 0.25 \
-  --rot180-tta mean --crop-size 256 --overlap 64
+  --z-start 12688 --z-end 19032
 ```
-*(Add `--hf-weights-repo <repo_id>` to auto-download `best.pt` and `argus_peel_best.pth` without local paths; `voxel_size_um` is auto-read from OME-NGFF `.zattrs` or can be passed explicitly via `--voxel-size-um`.)*
+*(`voxel_size_um` is auto-read from OME-NGFF `.zattrs` or can be passed explicitly via `--voxel-size-um`; local checkpoints under `runs/` are used if present, otherwise `wsm_signed_fiber_head_v2.pt` and `argus_peel_v2.pth` auto-download from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel`.)*
 
-### Docker Container
+### Docker / Podman Container (CUDA 12.8)
 ```bash
 docker build -f docker/Dockerfile -t vesuvius-3d-ink:submission .
 
 docker run --rm --gpus all \
-  -v "$PWD/runs:/app/runs:ro" \
   -v /data/scrolls:/data/scrolls:ro \
   -v /data/outputs:/data/outputs \
   vesuvius-3d-ink:submission volume \
