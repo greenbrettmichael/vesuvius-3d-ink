@@ -7,6 +7,18 @@ Strictly prize-compliant **Pure-3D Volumetric Ink Detection** for the [Vesuvius 
 - **Identical Weights Across All Scrolls:** Single fixed ensemble auto-downloaded from HuggingFace (`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`) + upstream cleared weights (`scrollprize/winding_surface_model_v2`, `domenicor046/reader-v4`, `domenicor046/reader-v3`).
 - **Audited Non-Overlap:** `8,625` logged training crops across `15` compliance manifests — **`0` reserved top-1/3 Grand Prize violations** (minimum safety margin `+408` to `+3,184` voxels).
 
+![Zero-Mesh 3D Ink Detection Overview](submission/figures/show_and_tell_hero.png)
+
+---
+
+## Reusable Open-Source Building Blocks (MIT)
+
+Four standalone pieces you can drop straight into any 2.5D or 3D Vesuvius pipeline:
+
+![4 Reusable Building Blocks](submission/figures/reusable_components_overview.png)
+
+*(Individual high-res diagrams: [1. WSMSignedFiberHead](submission/figures/diagram_1_signed_fiber_head.png) · [2. Verso-Face Recovery](submission/figures/diagram_2_verso_flip_recovery.png) · [3. argus-peel-v2](submission/figures/diagram_3_argus_peel_v2.png) · [4. CT-Only Recto Tracker](submission/figures/diagram_4_ct_recto_tracker.png))*
+
 ---
 
 ## Submission Package (Start Here)
