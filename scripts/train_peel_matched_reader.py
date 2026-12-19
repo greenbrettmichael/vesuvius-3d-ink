@@ -213,6 +213,12 @@ class PeeledSlabDataset(Dataset):
         ink = torch.from_numpy(d["ink"].astype(np.float32))    # (H, W)
         sup = torch.from_numpy(d["sup"].astype(np.float32))    # (H, W)
         is_blank = torch.tensor(float(d["is_blank"]), dtype=torch.float32)
+        if slab.shape[1] > 256 or slab.shape[2] > 256:
+            y0 = (slab.shape[1] - 256) // 2
+            x0 = (slab.shape[2] - 256) // 2
+            slab = slab[:, y0 : y0 + 256, x0 : x0 + 256]
+            ink = ink[y0 : y0 + 256, x0 : x0 + 256]
+            sup = sup[y0 : y0 + 256, x0 : x0 + 256]
 
         if self.augment:
             slab, ink, sup = apply_d4_aug(slab, ink, sup)
@@ -265,6 +271,7 @@ def main() -> None:
     parser.add_argument("--data-dir", type=Path, default=Path("data_cache/wsm_peeled_slabs_14scroll"))
     parser.add_argument("--extra-data-dirs", type=Path, nargs="*", default=[])
     parser.add_argument("--base-reader", default="argus-v3-rot", choices=sorted(READER_REGISTRY))
+    parser.add_argument("--init-ckpt", type=Path, default=None, help="Optional local compliant checkpoint to warm-start & L2-anchor from.")
     parser.add_argument("--continuous-rot-deg", type=float, default=15.0)
     parser.add_argument("--scale-min", type=float, default=0.86, help="Min 2D spatial zoom scale (bridges 8.64um <-> 9.36um).")
     parser.add_argument("--scale-max", type=float, default=1.15, help="Max 2D spatial zoom scale (bridges 8.64um <-> 9.36um).")
@@ -294,7 +301,7 @@ def main() -> None:
     guard = ComplianceGuard()
     repo, fn, rev, floor = READER_REGISTRY[args.base_reader]
     guard.check_checkpoint(repo)
-    base_ckpt_path = hf_hub_download(repo, fn, revision=rev)
+    base_ckpt_path = str(args.init_ckpt) if args.init_ckpt is not None else hf_hub_download(repo, fn, revision=rev)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     args.out_dir.mkdir(parents=True, exist_ok=True)

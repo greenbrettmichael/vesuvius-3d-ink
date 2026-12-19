@@ -337,9 +337,11 @@ def build_incrop_predictor(
     reader_weights: Sequence[float] | None = None,
     rev_penalty: float = 0.35,
     dog_alpha: float = 0.35,
-    enable_fiber_align: bool = False,
+    enable_fiber_align: bool = True,
     rot180_tta_mode: Literal["off", "mean", "rms", "max"] = "mean",
     enable_verso_flip_recovery: bool = True,
+    reader_fusion_mode: Literal["arith", "geom"] = "geom",
+    read_depth_shift: float = 0.75,
     sheet_smooth_sigma: float = 1.0,
     band_thresh: float = 0.28,
     phase_link_tol: float = 0.42,
@@ -347,7 +349,7 @@ def build_incrop_predictor(
     surface_tile_size: int = 192,
     surface_stride: int = 64,
     atlas_slab_offsets: Sequence[float] = (-0.5, 0.5, 1.5),
-    wsm_slab_offsets: Sequence[float] = (-0.5, 0.5, 1.5),
+    wsm_slab_offsets: Sequence[float] = (-0.75, 0.0, 0.75, 1.50, 2.25),
     slab_offsets: Sequence[float] = (-1.0, 0.0, 1.0),
     dual_dino_weight: float = 0.55,
     vol_stats: tuple[float, float] | None = None,
@@ -409,6 +411,8 @@ def build_incrop_predictor(
         enable_fiber_align=enable_fiber_align,
         rot180_tta_mode=rot180_tta_mode,
         enable_verso_flip_recovery=enable_verso_flip_recovery,
+        reader_fusion_mode=reader_fusion_mode,
+        read_depth_shift=read_depth_shift,
         sheet_smooth_sigma=sheet_smooth_sigma,
         slab_offsets=slab_offsets,
         atlas_slab_offsets=atlas_slab_offsets,
@@ -558,8 +562,11 @@ def smoke_zarr(
 
 DEFAULT_HF_WEIGHTS_REPO = "brettmichaelgreen/vesuvius-3d-ink-wsm-peel"
 HF_WEIGHTS_FILENAME_MAP: dict[str, str] = {
-    # v2.2 default checkpoints (unmodified PU reader-v4 + D4/blank-hardened argus & reader-v3)
+    # v2.3 default checkpoints (unmodified PU reader-v4 + hard-neg hardened argus & reader-v3 + 3-way geom + +0.75 recto alignment)
     "wsm_signed_fiber_head_v3.pt": "wsm_signed_fiber_head_v3.pt",
+    "argus_peel_v4_hn.pth": "argus_peel_v4_hn.pth",
+    "reader_v3_peel_v4_hn.pth": "reader_v3_peel_v4_hn.pth",
+    # v2.2 backward-compatible checkpoints
     "argus_peel_v3_best.pth": "argus_peel_v3_best.pth",
     "reader_v3_peel_v3_best.pth": "reader_v3_peel_v3_best.pth",
     # v2.0 / v2.1 (Phase 20 soup) backward-compatible aliases
@@ -615,12 +622,15 @@ def run(
     readers: list[str] = typer.Option(
         [
             "reader-v4",
-            "runs/phase22_release_v2p2/argus_peel_v3_best.pth",
-            "runs/phase22_release_v2p2/reader_v3_peel_v3_best.pth",
+            "runs/phase23_release_v2p3/argus_peel_v4_hn.pth",
+            "runs/phase23_release_v2p3/reader_v3_peel_v4_hn.pth",
         ],
         help="Cleared or fine-tuned 2.5D peel readers.",
     ),
     reader_weights: list[float] = typer.Option([0.50, 0.30, 0.20], help="Per-reader ensemble weights."),
+    reader_fusion_mode: str = typer.Option("geom", help="Multi-reader fusion mode: geom (weighted geometric mean) or arith."),
+    read_depth_shift: float = typer.Option(0.75, help="WSM-v2 centerline -> recto surface sampling shift in voxels."),
+    enable_fiber_align: bool = typer.Option(True, help="Automatic per-sheet 2D fiber-axis rotation alignment."),
     hf_weights_repo: str | None = typer.Option(
         DEFAULT_HF_WEIGHTS_REPO,
         help="HuggingFace repo ID for auto-downloading custom checkpoints when not present locally.",
@@ -671,6 +681,9 @@ def run(
         wsm_signed_head_ckpt=resolved_head,
         readers=resolved_readers,
         reader_weights=reader_weights if reader_weights else None,
+        reader_fusion_mode=reader_fusion_mode,  # type: ignore[arg-type]
+        read_depth_shift=read_depth_shift,
+        enable_fiber_align=enable_fiber_align,
         dog_alpha=dog_alpha,
         rot180_tta_mode=rot180_tta,  # type: ignore[arg-type]
         vol_stats=vol_stats,
@@ -695,6 +708,9 @@ def run(
             "wsm_signed_head_ckpt": str(wsm_signed_head_ckpt) if wsm_signed_head_ckpt else None,
             "readers": list(readers),
             "reader_weights": list(reader_weights),
+            "reader_fusion_mode": reader_fusion_mode,
+            "read_depth_shift": read_depth_shift,
+            "enable_fiber_align": enable_fiber_align,
             "rot180_tta": rot180_tta,
             "dog_alpha": dog_alpha,
             "strictly_incrop_zero_vol_stats": vol_stats is None,
@@ -1041,12 +1057,15 @@ def volume(
     readers: list[str] = typer.Option(
         [
             "reader-v4",
-            "runs/phase22_release_v2p2/argus_peel_v3_best.pth",
-            "runs/phase22_release_v2p2/reader_v3_peel_v3_best.pth",
+            "runs/phase23_release_v2p3/argus_peel_v4_hn.pth",
+            "runs/phase23_release_v2p3/reader_v3_peel_v4_hn.pth",
         ],
         help="Cleared or fine-tuned 2.5D peel readers.",
     ),
     reader_weights: list[float] = typer.Option([0.50, 0.30, 0.20], help="Per-reader ensemble weights."),
+    reader_fusion_mode: str = typer.Option("geom", help="Multi-reader fusion mode: geom (weighted geometric mean) or arith."),
+    read_depth_shift: float = typer.Option(0.75, help="WSM-v2 centerline -> recto surface sampling shift in voxels."),
+    enable_fiber_align: bool = typer.Option(True, help="Automatic per-sheet 2D fiber-axis rotation alignment."),
     hf_weights_repo: str | None = typer.Option(
         DEFAULT_HF_WEIGHTS_REPO,
         help="HuggingFace repo ID for auto-downloading custom checkpoints when not present locally.",
@@ -1073,6 +1092,9 @@ def volume(
         wsm_signed_head_ckpt=resolved_head,
         readers=resolved_readers,
         reader_weights=reader_weights if reader_weights else None,
+        reader_fusion_mode=reader_fusion_mode,  # type: ignore[arg-type]
+        read_depth_shift=read_depth_shift,
+        enable_fiber_align=enable_fiber_align,
         dog_alpha=dog_alpha,
         rot180_tta_mode=rot180_tta,  # type: ignore[arg-type]
         vol_stats=None,  # Strictly in-crop: zero outside-crop statistics!
@@ -1102,6 +1124,9 @@ def volume(
             "wsm_signed_head_ckpt": str(resolved_head),
             "readers": resolved_readers,
             "reader_weights": [float(w) for w in reader_weights],
+            "reader_fusion_mode": reader_fusion_mode,
+            "read_depth_shift": read_depth_shift,
+            "enable_fiber_align": enable_fiber_align,
             "rot180_tta": rot180_tta,
             "dog_alpha": dog_alpha,
         },

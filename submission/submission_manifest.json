@@ -1,8 +1,8 @@
 {
   "schema_version": "vesuvius-3d-ink-submission-v2",
-  "generated_at_utc": "2026-12-18T19:43:49.611904+00:00",
+  "generated_at_utc": "2026-12-19T14:53:08.669515+00:00",
   "git": {
-    "commit": "fcfac0485000abd82472875dace5864ba41cc9f1",
+    "commit": "56bca3c6b0659d6ba9255dc4f59d6a5f370af61f",
     "dirty": true
   },
   "public_links": {
@@ -21,7 +21,17 @@
     "dog_alpha": 0.35,
     "phase_link_tol": 0.42,
     "fiber_link_weight": 0.45,
+    "enable_fiber_align": true,
     "enable_verso_flip_recovery": true,
+    "reader_fusion_mode": "geom",
+    "read_depth_shift": 0.75,
+    "wsm_slab_offsets": [
+      -0.75,
+      0.0,
+      0.75,
+      1.5,
+      2.25
+    ],
     "rot180_tta": "mean",
     "reader_weights": [
       0.5,
@@ -57,27 +67,27 @@
       },
       {
         "kind": "local_checkpoint",
-        "path": "runs/phase22_release_v2p2/argus_peel_v3_best.pth",
-        "size_bytes": 138390367,
-        "sha256": "6fd259ab207c6d8664a4a79ca2e3930e67277cb32d0daf70acd8b1e425234085",
+        "path": "runs/phase23_release_v2p3/argus_peel_v4_hn.pth",
+        "size_bytes": 138383597,
+        "sha256": "3775285ce4880e8938bdd6da4c796c7e1a69d4296b5bdd43b56bd578e6f9130b",
         "compliance_base_repo": "sgoutteb/argus-v3-rot",
         "pu_floor": 0.0,
-        "description": "Phase 16B/17A peel-matched D4-invariant fine-tune from sgoutteb/argus-v3-rot (ep=5)"
+        "description": "v2.3 hard-negative hardened argus-peel-v4 (epoch 2 best, L2-anchored on v2.2 argus_peel_v3_best + 79 compliant PHerc0257/0268/0175A hard-neg slabs)"
       },
       {
         "kind": "local_checkpoint",
-        "path": "runs/phase22_release_v2p2/reader_v3_peel_v3_best.pth",
-        "size_bytes": 138389463,
-        "sha256": "5cd76eacada1ed08d35d67635a5d626f4146c7a343dadfca8f64905700b4ca77",
+        "path": "runs/phase23_release_v2p3/reader_v3_peel_v4_hn.pth",
+        "size_bytes": 138382693,
+        "sha256": "132a0d7f4b28be8f775ffe40a34b7996c8e38e361d3cf427c5b4876cfe9dd6cc",
         "compliance_base_repo": "domenicor046/reader-v3",
         "pu_floor": 0.0,
-        "description": "Phase 16B/17A peel-matched D4-invariant fine-tune from domenicor046/reader-v3 (ep=6)"
+        "description": "v2.3 hard-negative hardened reader-v3-peel-v4 (epoch 2 best, L2-anchored on v2.2 reader_v3_peel_v3_best + 79 compliant PHerc0257/0268/0175A hard-neg slabs)"
       }
     ]
   },
   "training_compliance_audit": {
-    "manifest_files": 15,
-    "total_logged_crops": 8625,
+    "manifest_files": 16,
+    "total_logged_crops": 8643,
     "reserved_violations": 0
   },
   "verified_ome_zarr_outputs": [

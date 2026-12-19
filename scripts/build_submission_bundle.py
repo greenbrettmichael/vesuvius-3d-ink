@@ -200,7 +200,11 @@ def build_bundle(
             "dog_alpha": 0.35,
             "phase_link_tol": 0.42,
             "fiber_link_weight": 0.45,
+            "enable_fiber_align": True,
             "enable_verso_flip_recovery": True,
+            "reader_fusion_mode": "geom",
+            "read_depth_shift": 0.75,
+            "wsm_slab_offsets": [-0.75, 0.0, 0.75, 1.50, 2.25],
             "rot180_tta": rot180_tta,
             "reader_weights": [float(w) for w in reader_weights],
         },
@@ -262,7 +266,7 @@ PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run python scripts/predict_v
   --z-start 12688 --z-end 19032
 ```
 
-*(By default, `scripts/predict_volume.py` uses local checkpoints under `runs/phase20_release_v2/` and `runs/phase22_release_v2p2/` if present, and otherwise automatically downloads `wsm_signed_fiber_head_v3.pt`, `argus_peel_v3_best.pth`, and `reader_v3_peel_v3_best.pth` from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel` along with the upstream cleared `domenicor046/reader-v4` and `scrollprize/winding_surface_model_v2` backbones.)*
+*(By default, `scripts/predict_volume.py` uses local v2.3 checkpoints under `runs/phase20_release_v2/` and `runs/phase23_release_v2p3/` if present, and otherwise automatically downloads `wsm_signed_fiber_head_v3.pt`, `argus_peel_v4_hn.pth`, and `reader_v3_peel_v4_hn.pth` from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel` along with the upstream cleared `domenicor046/reader-v4` and `scrollprize/winding_surface_model_v2` backbones, running 3-way geometric fusion (`[0.50, 0.30, 0.20]`) with `+0.75` vox recto alignment and automatic fiber-axis alignment.)*
 
 See also:
 - `submission/WRITEUP.md` — Concise method write-up & recommended 3-voxel recto rendering slab thickness.
@@ -282,8 +286,8 @@ def main() -> None:
         nargs="+",
         default=[
             "reader-v4",
-            "runs/phase22_release_v2p2/argus_peel_v3_best.pth",
-            "runs/phase22_release_v2p2/reader_v3_peel_v3_best.pth",
+            "runs/phase23_release_v2p3/argus_peel_v4_hn.pth",
+            "runs/phase23_release_v2p3/reader_v3_peel_v4_hn.pth",
         ],
     )
     parser.add_argument("--reader-weights", nargs="+", type=float, default=[0.50, 0.30, 0.20])

@@ -656,6 +656,8 @@ def read_peeled_sheets_multireader(
     verso_shift_vox: float = 5.0,
     verso_confirm_min_p99: float = 0.58,
     verso_max_old_p99: float = 0.35,
+    reader_fusion_mode: Literal["arith", "geom"] = "geom",
+    read_depth_shift: float = 0.0,
     sheet_smooth_sigma: float = 1.0,
     tile_hw: int = 384,
     stride: int = 192,
@@ -669,6 +671,8 @@ def read_peeled_sheets_multireader(
     assert w_total > 0.0
     if rot180_tta_mode not in ("off", "mean", "rms", "max"):
         raise ValueError(f"Unsupported rot180_tta_mode='{rot180_tta_mode}'")
+    if reader_fusion_mode not in ("arith", "geom"):
+        raise ValueError(f"Unsupported reader_fusion_mode='{reader_fusion_mode}'")
 
     # 1. Extract all valid sheet slabs & fiber angles on GPU
     valid_ids: list[int] = []
@@ -676,6 +680,7 @@ def read_peeled_sheets_multireader(
     slabs_rev: list[torch.Tensor] = []
     angles: list[float] = []
     ch, cw = min(H, tile_hw), min(W, tile_hw)
+    side_lim_ct = float(ct.shape[0] - 1)
 
     for k in range(n_sheets):
         mask_k = sheets.masks[k]
@@ -683,6 +688,8 @@ def read_peeled_sheets_multireader(
             continue
         pts_k = sheets.points[k]
         nrm_k = sheets.normals[k]
+        if abs(float(read_depth_shift)) > 1e-6:
+            pts_k = (pts_k + float(read_depth_shift) * nrm_k).clamp(0.0, side_lim_ct)
         slab_t = torch.stack([_sample_trilinear_3d(ct, pts_k + float(d) * nrm_k) for d in layers], dim=0)
         slab_t = slab_t * mask_k.float()[None]
 
@@ -723,6 +730,9 @@ def read_peeled_sheets_multireader(
     acc_all = torch.zeros((n_val, tile_hw, tile_hw), device=device, dtype=torch.float32)
     track_rev = bool(enable_verso_flip_recovery and enable_directional_gate and rev_all is not None)
     acc_rev = torch.zeros((n_val, tile_hw, tile_hw), device=device, dtype=torch.float32) if track_rev else None
+    use_geom = reader_fusion_mode == "geom"
+    zero_fwd = torch.zeros((n_val, tile_hw, tile_hw), device=device, dtype=torch.bool) if use_geom else None
+    zero_rev = torch.zeros((n_val, tile_hw, tile_hw), device=device, dtype=torch.bool) if (use_geom and track_rev) else None
 
     def _infer_dir_gated(
         rspec: ReaderSpec,
@@ -795,9 +805,22 @@ def read_peeled_sheets_multireader(
             p_eff = p0
             r_eff = r0
 
-        acc_all = acc_all + (rspec.weight / w_total) * p_eff
-        if acc_rev is not None and r_eff is not None:
-            acc_rev = acc_rev + (rspec.weight / w_total) * r_eff
+        rw = rspec.weight / w_total
+        if use_geom and zero_fwd is not None:
+            zero_fwd = zero_fwd | (p_eff <= 0.0)
+            acc_all = acc_all + rw * torch.log(p_eff.clamp(min=1e-6))
+            if acc_rev is not None and zero_rev is not None and r_eff is not None:
+                zero_rev = zero_rev | (r_eff <= 0.0)
+                acc_rev = acc_rev + rw * torch.log(r_eff.clamp(min=1e-6))
+        else:
+            acc_all = acc_all + rw * p_eff
+            if acc_rev is not None and r_eff is not None:
+                acc_rev = acc_rev + rw * r_eff
+
+    if use_geom and zero_fwd is not None:
+        acc_all = torch.where(zero_fwd, torch.zeros_like(acc_all), torch.exp(acc_all)).clamp(0.0, 1.0)
+        if acc_rev is not None and zero_rev is not None:
+            acc_rev = torch.where(zero_rev, torch.zeros_like(acc_rev), torch.exp(acc_rev)).clamp(0.0, 1.0)
 
     # 3. Rotate back on GPU & optional mild in-sheet Gaussian smoothing
     if sheet_smooth_sigma > 0.0:
@@ -862,6 +885,8 @@ def read_peeled_sheets_multireader(
             rot180_tta_mode=rot180_tta_mode,
             enable_directional_gate=enable_directional_gate,
             enable_verso_flip_recovery=False,
+            reader_fusion_mode=reader_fusion_mode,
+            read_depth_shift=read_depth_shift,
             sheet_smooth_sigma=sheet_smooth_sigma,
             tile_hw=tile_hw,
             stride=stride,
@@ -1347,10 +1372,12 @@ class InCropSheetPeelPredictor:
         rot180_tta_mode: Literal["off", "mean", "rms", "max"] = "off",
         enable_directional_gate: bool = True,
         enable_verso_flip_recovery: bool = False,
+        reader_fusion_mode: Literal["arith", "geom"] = "geom",
+        read_depth_shift: float = 0.75,
         sheet_smooth_sigma: float = 1.0,
         slab_offsets: Sequence[float] = (-1.0, 0.0, 1.0),
         atlas_slab_offsets: Sequence[float] = (-0.5, 0.5, 1.5),
-        wsm_slab_offsets: Sequence[float] = (-1.25, -0.5, 0.25, 1.0, 1.75),
+        wsm_slab_offsets: Sequence[float] = (-0.75, 0.0, 0.75, 1.50, 2.25),
     ) -> None:
         self.surface_model = surface_model
         self.atlas_surface_model = atlas_surface_model
@@ -1388,6 +1415,8 @@ class InCropSheetPeelPredictor:
         self.rot180_tta_mode: Literal["off", "mean", "rms", "max"] = rot180_tta_mode
         self.enable_directional_gate = bool(enable_directional_gate)
         self.enable_verso_flip_recovery = bool(enable_verso_flip_recovery)
+        self.reader_fusion_mode: Literal["arith", "geom"] = reader_fusion_mode
+        self.read_depth_shift = float(read_depth_shift)
         self.sheet_smooth_sigma = float(sheet_smooth_sigma)
         self.slab_offsets = tuple(slab_offsets)
         self.atlas_slab_offsets = tuple(atlas_slab_offsets)
@@ -1427,6 +1456,7 @@ class InCropSheetPeelPredictor:
                 r_bs = 32 if v_gb >= 40.0 else (16 if v_gb >= 20.0 else 8)
             except Exception:
                 r_bs = 8
+        eff_read_shift = self.read_depth_shift if self.surface_mode in ("wsm_v2", "dual_wsm") else 0.0
         sheet_probs = read_peeled_sheets_multireader(
             self.readers,
             ct_read,
@@ -1438,6 +1468,8 @@ class InCropSheetPeelPredictor:
             rot180_tta_mode=self.rot180_tta_mode,
             enable_directional_gate=self.enable_directional_gate,
             enable_verso_flip_recovery=self.enable_verso_flip_recovery,
+            reader_fusion_mode=self.reader_fusion_mode,
+            read_depth_shift=eff_read_shift,
             sheet_smooth_sigma=self.sheet_smooth_sigma,
             batch_size=r_bs,
         )

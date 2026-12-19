@@ -152,12 +152,23 @@ def test_audit_training_manifests_passes_on_repo_manifests():
 
 
 def test_v2_hf_weights_map_and_hardened_verso_flip_defaults():
-    from ink3d.inference.incrop_sheet_peel import read_peeled_sheets_multireader
-    from ink3d.inference.predict_zarr import DEFAULT_HF_WEIGHTS_REPO, HF_WEIGHTS_FILENAME_MAP
+    from ink3d.inference.incrop_sheet_peel import (
+        InCropSheetPeelPredictor,
+        PeeledSheets,
+        ReaderSpec,
+        read_peeled_sheets_multireader,
+    )
+    from ink3d.inference.predict_zarr import (
+        DEFAULT_HF_WEIGHTS_REPO,
+        HF_WEIGHTS_FILENAME_MAP,
+        build_incrop_predictor,
+    )
 
     assert DEFAULT_HF_WEIGHTS_REPO == "brettmichaelgreen/vesuvius-3d-ink-wsm-peel"
     for fname in (
         "wsm_signed_fiber_head_v3.pt",
+        "argus_peel_v4_hn.pth",
+        "reader_v3_peel_v4_hn.pth",
         "argus_peel_v3_best.pth",
         "reader_v3_peel_v3_best.pth",
         "reader_v4_peel_v3_soup.pth",
@@ -168,15 +179,66 @@ def test_v2_hf_weights_map_and_hardened_verso_flip_defaults():
     ):
         assert HF_WEIGHTS_FILENAME_MAP[fname] == fname
 
-    # Verify hardened verso-flip thresholds & v2.1 5-tap recto splat defaults
+    # Verify hardened verso-flip thresholds & v2.3 Recto+FA defaults
     import inspect
-    from ink3d.inference.incrop_sheet_peel import InCropSheetPeelPredictor
 
     sig = inspect.signature(read_peeled_sheets_multireader)
     assert sig.parameters["verso_flip_min_p99"].default >= 0.30
     assert sig.parameters["verso_flip_ratio"].default >= 1.80
     assert sig.parameters["verso_confirm_min_p99"].default >= 0.58
     assert sig.parameters["verso_max_old_p99"].default <= 0.35
+    assert sig.parameters["reader_fusion_mode"].default == "geom"
 
     sig_p = inspect.signature(InCropSheetPeelPredictor.__init__)
-    assert tuple(sig_p.parameters["wsm_slab_offsets"].default) == (-1.25, -0.5, 0.25, 1.0, 1.75)
+    assert tuple(sig_p.parameters["wsm_slab_offsets"].default) == (-0.75, 0.0, 0.75, 1.50, 2.25)
+    assert sig_p.parameters["reader_fusion_mode"].default == "geom"
+    assert sig_p.parameters["read_depth_shift"].default == pytest.approx(0.75)
+    assert sig_p.parameters["enable_fiber_align"].default is True
+
+    sig_b = inspect.signature(build_incrop_predictor)
+    assert tuple(sig_b.parameters["wsm_slab_offsets"].default) == (-0.75, 0.0, 0.75, 1.50, 2.25)
+    assert sig_b.parameters["reader_fusion_mode"].default == "geom"
+    assert sig_b.parameters["read_depth_shift"].default == pytest.approx(0.75)
+    assert sig_b.parameters["enable_fiber_align"].default is True
+
+    # Verify weighted geometric fusion preserves exact PU-floor zeros & matches prod(p_i ** w_i)
+    import torch
+
+    class _ConstReader(torch.nn.Module):
+        def __init__(self, prob: float) -> None:
+            super().__init__()
+            self.logit = float(np.log(prob / (1.0 - prob)))
+
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            B, _, _, H, W = x.shape
+            return torch.full((B, 1, H, W), self.logit, device=x.device, dtype=torch.float32)
+
+    ct = torch.full((32, 32, 32), 120.0, dtype=torch.float32)
+    yy = torch.full((1, 16, 16), 16.0, dtype=torch.float32)
+    zz, xx = torch.meshgrid(torch.arange(8, 24, dtype=torch.float32), torch.arange(8, 24, dtype=torch.float32), indexing="ij")
+    pts = torch.stack([zz[None], yy, xx[None]], dim=-1)
+    nrm = torch.zeros_like(pts)
+    nrm[..., 1] = 1.0
+    sheets = PeeledSheets(points=pts, normals=nrm, masks=torch.ones((1, 16, 16), dtype=torch.bool))
+
+    # Case 1: PU reader below floor (0.20 < 0.25 -> 0.0) MUST zero out high-prob secondary reader (0.80)
+    r_zero = [
+        ReaderSpec("r1", _ConstReader(0.20), weight=0.50, pu_floor=0.25, rev_penalty=0.0),  # type: ignore[arg-type]
+        ReaderSpec("r2", _ConstReader(0.80), weight=0.50, pu_floor=0.0, rev_penalty=0.0),   # type: ignore[arg-type]
+    ]
+    p_geom_z = read_peeled_sheets_multireader(
+        r_zero, ct, sheets, torch.device("cpu"), enable_fiber_align=False,
+        enable_directional_gate=False, reader_fusion_mode="geom", sheet_smooth_sigma=0.0, tile_hw=16,
+    )
+    assert float(p_geom_z.max().item()) == 0.0
+
+    # Case 2: Nonzero probabilities match exact weighted geometric mean 0.8^0.5 * 0.2^0.5 = 0.4
+    r_nz = [
+        ReaderSpec("r1", _ConstReader(0.80), weight=0.50, pu_floor=0.0, rev_penalty=0.0),  # type: ignore[arg-type]
+        ReaderSpec("r2", _ConstReader(0.20), weight=0.50, pu_floor=0.0, rev_penalty=0.0),  # type: ignore[arg-type]
+    ]
+    p_geom = read_peeled_sheets_multireader(
+        r_nz, ct, sheets, torch.device("cpu"), enable_fiber_align=False,
+        enable_directional_gate=False, reader_fusion_mode="geom", sheet_smooth_sigma=0.0, tile_hw=16,
+    )
+    assert float(p_geom.mean().item()) == pytest.approx(0.4, abs=1e-3)
