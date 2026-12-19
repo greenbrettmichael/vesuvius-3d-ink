@@ -4,7 +4,7 @@ Strictly prize-compliant **Pure-3D Volumetric Ink Detection** for the [Vesuvius 
 
 - **Pure-3D Local Function:** $f: \mathbb{R}^{256^3} \to [0,1]^{256^3}$ (`<= 2.40 mm` single-crop FOV, auto-capped to `<= 2.50 mm` at any voxel spacing), Hann overlap blending only.
 - **Zero External Prior Information:** Zero meshes (`tifxyz`), zero precomputed segmentation, zero umbilicus, zero whole-volume normalization stats, and zero cross-crop state at inference.
-- **Identical Weights Across All Scrolls (v2.3 Recto+FA Release):** Single fixed hybrid ensemble auto-downloaded from HuggingFace (`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`: `WSMSignedFiberHead-v3` + hard-negative-hardened `argus_peel_v4_hn.pth` `[0.30]` + `reader_v3_peel_v4_hn.pth` `[0.20]`) fused via **weighted 3-way geometric mean** with upstream cleared PU `domenicor046/reader-v4` (`[0.50]`, `pu_floor=0.25`) + `scrollprize/winding_surface_model_v2`, using exact `+0.75` vox `WSM-v2`→recto alignment and automatic per-sheet fiber-axis alignment.
+- **Identical Weights Across All Scrolls (v2.4 Self-Distilled Hard-Neg Release):** Single fixed hybrid ensemble auto-downloaded from HuggingFace (`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`: `WSMSignedFiberHead-v3` + self-distilled `+0.75` recto/FA dual-topK HN `argus_peel_v5_sdhn_soup.pth` `[0.30]` + `reader_v3_peel_v5_sdhn.pth` `[0.20]`) fused via **weighted 3-way geometric mean** with upstream cleared PU `domenicor046/reader-v4` (`[0.50]`, `pu_floor=0.25`) + `scrollprize/winding_surface_model_v2`, using exact `+0.75` vox `WSM-v2`→recto alignment and automatic per-sheet fiber-axis alignment.
 - **Audited Non-Overlap:** `8,643` logged training crops across `16` compliance manifests — **`0` reserved top-1/3 Grand Prize violations** (minimum safety margin `+408` to `+3,184` voxels).
 
 ![Zero-Mesh 3D Ink Detection Overview](submission/figures/show_and_tell_hero.png)
@@ -25,9 +25,9 @@ Four standalone pieces you can drop straight into any 2.5D or 3D Vesuvius pipeli
 
 | Deliverable | Link | Purpose |
 | :--- | :--- | :--- |
-| **Method Write-Up & Judge Spec** | [`submission/WRITEUP.md`](submission/WRITEUP.md) | Full v2.3 architecture, compliance proof, Phase 18–23 results, and recommended **3-voxel (`[-1, +1]`) recto rendering slab** |
-| **Reproduce (Docker / Podman / `uv`)** | [`submission/REPRODUCE.md`](submission/REPRODUCE.md) | Copy-paste commands for whole-volume or z-ROI OME-Zarr inference (auto-downloads v2.3 weights) |
-| **Public Model Weights (MIT)** | [`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`](https://huggingface.co/brettmichaelgreen/vesuvius-3d-ink-wsm-peel) | v2.3: `wsm_signed_fiber_head_v3.pt` (`5.26 MiB`) + `argus_peel_v4_hn.pth` + `reader_v3_peel_v4_hn.pth` (`269 MiB` custom total) + upstream `domenicor046/reader-v4` |
+| **Method Write-Up & Judge Spec** | [`submission/WRITEUP.md`](submission/WRITEUP.md) | Full v2.4 architecture, compliance proof, Phase 18–24 results, and recommended **3-voxel (`[-1, +1]`) recto rendering slab** |
+| **Reproduce (Docker / Podman / `uv`)** | [`submission/REPRODUCE.md`](submission/REPRODUCE.md) | Copy-paste commands for whole-volume or z-ROI OME-Zarr inference (auto-downloads v2.4 weights) |
+| **Public Model Weights (MIT)** | [`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`](https://huggingface.co/brettmichaelgreen/vesuvius-3d-ink-wsm-peel) | v2.4: `wsm_signed_fiber_head_v3.pt` (`5.26 MiB`) + `argus_peel_v5_sdhn_soup.pth` + `reader_v3_peel_v5_sdhn.pth` (`269 MiB` custom total) + upstream `domenicor046/reader-v4` |
 | **Training Data Provenance** | [`submission/TRAINING_DATA_PROVENANCE.md`](submission/TRAINING_DATA_PROVENANCE.md) | Every pretrained component, training volume, scan ID, and z-range margin below reserved boundaries |
 | **Machine-Readable Training Regions** | [`submission/training_regions.csv`](submission/training_regions.csv) | All 64 manifest/scroll coordinate bounds (`0` reserved GP violations) |
 | **SHA-256 & Zarr Verification Manifest** | [`submission/submission_manifest.json`](submission/submission_manifest.json) | Full SHA-256 checkpoint hashes + `15` verified production OME-Zarr outputs |
@@ -71,6 +71,21 @@ docker run --rm --gpus all \
 ---
 
 ## Latest Zero-Mesh 3D Results & Visualizations
+
+### Phase 24 v2.4 Release (`Self-Distilled Recto+FA Hard-Neg`: New All-Time High `0.8667` PR + `-42%` Real-World Stress FPs)
+
+Building directly on v2.3's `+0.75` vox recto alignment, automatic fiber-axis alignment, and 3-way geometric fusion (`0` extra inference compute, `0` new compliance manifests), **v2.4** trains `argus` and `reader-v3` natively at the exact `+0.75` recto & fiber-aligned geometry using **frozen-upstream `0°+180°` soft self-distillation** on inked slabs (preserving `116 keV` faint-ink calibration), **full-sheet random valid-bbox cropping** on `384×384` hard-negative slabs (eliminating corner cavity-flap truncation), and a **dual focal `Top-1% + Top-5%` anti-FP hinge**. Taking a `50/50` weight soup of v2.3 + v2.4 `argus` (`argus_peel_v5_sdhn_soup.pth`) paired with v2.4 `reader-v3` (`reader_v3_peel_v5_sdhn.pth`) and unmodified `reader-v4` sets a **new all-time high `0.8667` 7-segment Human-GT PR** (`0.8297` ROC, beating v2.3 on `PHerc1447_w060: 0.808 → 0.814`) while slashing 4-crop held-out real-world FP stress `>0.5` by **`-42%`** (`0.527% → 0.304%`; `PHerc0257_cav1 -48%`, `cav2 -50%`, `PHerc0268_crs1 -84%`):
+
+| Configuration (Zero-Mesh `256³`, `d ∈ [-1,+1]`) | 7-Seg ROC | 7-Seg PR | Verso `vr` | `PHerc0800` max | 4-Crop FP Stress `>0.5` | Stress `>0.35` | `PHerc1447` (`eps`/`lam`/`w60`) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Live v2.2 (arith, `s0`, `c=+0.25`, `fa=False`) | `0.7973` | `0.8591` | `0.227` | `0.314` | `0.650%` | `1.194%` | `0.592 / 0.759 / 0.768` |
+| Live v2.3 (`Recto+FA`: `s=+0.75`, `fa=True`, `geom`) | **`0.8309`** | `0.8661` | **`0.150`** | **`0.243`** | `0.527%` | `0.969%` | `0.696 / 0.812 / 0.808` |
+| **Live v2.4 Balanced Soup (`arg_v5_soup` + `rv3_v5`)** | `0.8297` | **`0.8667`** *(HIGH)* | `0.156` | `0.251` | **`0.304%`** (**`-42%`**) | **`0.646%`** (**`-33%`**) | **`0.697 / 0.811 / 0.814`** |
+| *(Ablation: v2.4 Max Anti-FP `arg_v5_ep3` + `rv3_v5`)* | `0.8284` | `0.8661` | `0.157` | `0.252` | `0.255%` (`-52%`) | `0.521%` (`-46%`) | `0.698 / 0.808 / 0.814` |
+
+![Phase 24 v2.4 Real-World FP Stress Suppression](submission/figures/v2p4_sdhn_fp_stress.png)
+
+![Phase 24 v2.4 Zero-Shot Grand Prize Visuals](submission/figures/v2p4_sdhn_gp_zeroshot.png)
 
 ### Phase 23 v2.3 Release (`Recto+FA`: 3-Way Geometric Fusion + Exact `+0.75` vox Recto Alignment + Real-World Hard-Neg Hardening)
 

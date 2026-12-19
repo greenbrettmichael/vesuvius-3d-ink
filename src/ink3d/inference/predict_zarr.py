@@ -562,8 +562,11 @@ def smoke_zarr(
 
 DEFAULT_HF_WEIGHTS_REPO = "brettmichaelgreen/vesuvius-3d-ink-wsm-peel"
 HF_WEIGHTS_FILENAME_MAP: dict[str, str] = {
-    # v2.3 default checkpoints (unmodified PU reader-v4 + hard-neg hardened argus & reader-v3 + 3-way geom + +0.75 recto alignment)
+    # v2.4 default checkpoints (unmodified PU reader-v4 + self-distilled +0.75 recto/FA dual-topK HN argus soup & reader-v3)
     "wsm_signed_fiber_head_v3.pt": "wsm_signed_fiber_head_v3.pt",
+    "argus_peel_v5_sdhn_soup.pth": "argus_peel_v5_sdhn_soup.pth",
+    "reader_v3_peel_v5_sdhn.pth": "reader_v3_peel_v5_sdhn.pth",
+    # v2.3 backward-compatible checkpoints
     "argus_peel_v4_hn.pth": "argus_peel_v4_hn.pth",
     "reader_v3_peel_v4_hn.pth": "reader_v3_peel_v4_hn.pth",
     # v2.2 backward-compatible checkpoints
@@ -622,8 +625,8 @@ def run(
     readers: list[str] = typer.Option(
         [
             "reader-v4",
-            "runs/phase23_release_v2p3/argus_peel_v4_hn.pth",
-            "runs/phase23_release_v2p3/reader_v3_peel_v4_hn.pth",
+            "runs/phase24_release_v2p4/argus_peel_v5_sdhn_soup.pth",
+            "runs/phase24_release_v2p4/reader_v3_peel_v5_sdhn.pth",
         ],
         help="Cleared or fine-tuned 2.5D peel readers.",
     ),
@@ -1057,8 +1060,8 @@ def volume(
     readers: list[str] = typer.Option(
         [
             "reader-v4",
-            "runs/phase23_release_v2p3/argus_peel_v4_hn.pth",
-            "runs/phase23_release_v2p3/reader_v3_peel_v4_hn.pth",
+            "runs/phase24_release_v2p4/argus_peel_v5_sdhn_soup.pth",
+            "runs/phase24_release_v2p4/reader_v3_peel_v5_sdhn.pth",
         ],
         help="Cleared or fine-tuned 2.5D peel readers.",
     ),

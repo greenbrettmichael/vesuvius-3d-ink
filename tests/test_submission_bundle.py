@@ -167,6 +167,8 @@ def test_v2_hf_weights_map_and_hardened_verso_flip_defaults():
     assert DEFAULT_HF_WEIGHTS_REPO == "brettmichaelgreen/vesuvius-3d-ink-wsm-peel"
     for fname in (
         "wsm_signed_fiber_head_v3.pt",
+        "argus_peel_v5_sdhn_soup.pth",
+        "reader_v3_peel_v5_sdhn.pth",
         "argus_peel_v4_hn.pth",
         "reader_v3_peel_v4_hn.pth",
         "argus_peel_v3_best.pth",

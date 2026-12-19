@@ -266,7 +266,7 @@ PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run python scripts/predict_v
   --z-start 12688 --z-end 19032
 ```
 
-*(By default, `scripts/predict_volume.py` uses local v2.3 checkpoints under `runs/phase20_release_v2/` and `runs/phase23_release_v2p3/` if present, and otherwise automatically downloads `wsm_signed_fiber_head_v3.pt`, `argus_peel_v4_hn.pth`, and `reader_v3_peel_v4_hn.pth` from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel` along with the upstream cleared `domenicor046/reader-v4` and `scrollprize/winding_surface_model_v2` backbones, running 3-way geometric fusion (`[0.50, 0.30, 0.20]`) with `+0.75` vox recto alignment and automatic fiber-axis alignment.)*
+*(By default, `scripts/predict_volume.py` uses local v2.4 checkpoints under `runs/phase20_release_v2/` and `runs/phase24_release_v2p4/` if present, and otherwise automatically downloads `wsm_signed_fiber_head_v3.pt`, `argus_peel_v5_sdhn_soup.pth`, and `reader_v3_peel_v5_sdhn.pth` from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel` along with the upstream cleared `domenicor046/reader-v4` and `scrollprize/winding_surface_model_v2` backbones, running 3-way geometric fusion (`[0.50, 0.30, 0.20]`) with `+0.75` vox recto alignment and automatic fiber-axis alignment.)*
 
 See also:
 - `submission/WRITEUP.md` — Concise method write-up & recommended 3-voxel recto rendering slab thickness.
@@ -286,8 +286,8 @@ def main() -> None:
         nargs="+",
         default=[
             "reader-v4",
-            "runs/phase23_release_v2p3/argus_peel_v4_hn.pth",
-            "runs/phase23_release_v2p3/reader_v3_peel_v4_hn.pth",
+            "runs/phase24_release_v2p4/argus_peel_v5_sdhn_soup.pth",
+            "runs/phase24_release_v2p4/reader_v3_peel_v5_sdhn.pth",
         ],
     )
     parser.add_argument("--reader-weights", nargs="+", type=float, default=[0.50, 0.30, 0.20])
