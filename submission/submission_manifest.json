@@ -1,8 +1,8 @@
 {
   "schema_version": "vesuvius-3d-ink-submission-v2",
-  "generated_at_utc": "2026-12-19T17:37:24.584579+00:00",
+  "generated_at_utc": "2026-12-19T21:08:35.679157+00:00",
   "git": {
-    "commit": "97ceee1a6076e53d6c90e013fa79e1dd077fd221",
+    "commit": "4a665d4d1166166976f1210f54f1d961d58e3567",
     "dirty": true
   },
   "public_links": {
@@ -26,11 +26,11 @@
     "reader_fusion_mode": "geom",
     "read_depth_shift": 0.75,
     "wsm_slab_offsets": [
-      -0.75,
+      -2.0,
+      -1.0,
       0.0,
-      0.75,
-      1.5,
-      2.25
+      1.0,
+      2.0
     ],
     "rot180_tta": "mean",
     "reader_weights": [
@@ -67,27 +67,27 @@
       },
       {
         "kind": "local_checkpoint",
-        "path": "runs/phase24_release_v2p4/argus_peel_v5_sdhn_soup.pth",
-        "size_bytes": 138385551,
-        "sha256": "be6025a06c04bb40403b53950e0ba2c5c7dea04d299d0e2dfac579b9bc507840",
-        "compliance_base_repo": "sgoutteb/argus-v3-rot",
+        "path": "runs/phase25_release_v2p5/argus_peel_v6_116bal.pth",
+        "size_bytes": 138382565,
+        "sha256": "e718f05a4a7bafc92374d35aacab3318ed2c755421d2fd7bfad567811244ca47",
+        "compliance_base_repo": "ruiconte/argus-v3",
         "pu_floor": 0.0,
-        "description": "v2.4 Balanced Soup argus-peel-v5 (50/50 weight soup of v2.3 argus_peel_v4_hn + v2.4 self-distilled +0.75 recto & fiber-aligned dual top-1%/5% HN ep3, base sgoutteb/argus-v3-rot)"
+        "description": "v2.5 116-keV-balanced chirality-preserving SDHN argus-v3 reader (base ruiconte/argus-v3, ep3)"
       },
       {
         "kind": "local_checkpoint",
-        "path": "runs/phase24_release_v2p4/reader_v3_peel_v5_sdhn.pth",
-        "size_bytes": 138383233,
-        "sha256": "ad1cd1cc918992489018a6e5e2f736cb1ac5ce7a93f9a39a4863da7390912049",
+        "path": "runs/phase25_release_v2p5/reader_v3_peel_v6_116bal.pth",
+        "size_bytes": 138383709,
+        "sha256": "b06c8b9a7e53293f51674a083c3ff90190c0270dd57c0ae3e21af4c41bcb9446",
         "compliance_base_repo": "domenicor046/reader-v3",
         "pu_floor": 0.0,
-        "description": "v2.4 self-distilled +0.75 recto & fiber-aligned dual top-1%/5% HN reader-v3-peel-v5 (ep3, base domenicor046/reader-v3)"
+        "description": "v2.5 116-keV-balanced chirality-preserving SDHN reader-v3 reader (base domenicor046/reader-v3, ep3)"
       }
     ]
   },
   "training_compliance_audit": {
-    "manifest_files": 16,
-    "total_logged_crops": 8643,
+    "manifest_files": 17,
+    "total_logged_crops": 8657,
     "reserved_violations": 0
   },
   "verified_ome_zarr_outputs": [

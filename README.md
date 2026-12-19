@@ -4,8 +4,8 @@ Strictly prize-compliant **Pure-3D Volumetric Ink Detection** for the [Vesuvius 
 
 - **Pure-3D Local Function:** $f: \mathbb{R}^{256^3} \to [0,1]^{256^3}$ (`<= 2.40 mm` single-crop FOV, auto-capped to `<= 2.50 mm` at any voxel spacing), Hann overlap blending only.
 - **Zero External Prior Information:** Zero meshes (`tifxyz`), zero precomputed segmentation, zero umbilicus, zero whole-volume normalization stats, and zero cross-crop state at inference.
-- **Identical Weights Across All Scrolls (v2.4 Self-Distilled Hard-Neg Release):** Single fixed hybrid ensemble auto-downloaded from HuggingFace (`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`: `WSMSignedFiberHead-v3` + self-distilled `+0.75` recto/FA dual-topK HN `argus_peel_v5_sdhn_soup.pth` `[0.30]` + `reader_v3_peel_v5_sdhn.pth` `[0.20]`) fused via **weighted 3-way geometric mean** with upstream cleared PU `domenicor046/reader-v4` (`[0.50]`, `pu_floor=0.25`) + `scrollprize/winding_surface_model_v2`, using exact `+0.75` vox `WSM-v2`→recto alignment and automatic per-sheet fiber-axis alignment.
-- **Audited Non-Overlap:** `8,643` logged training crops across `16` compliance manifests — **`0` reserved top-1/3 Grand Prize violations** (minimum safety margin `+408` to `+3,184` voxels).
+- **Identical Weights Across All Scrolls (v2.5 116-keV-Balanced + Symmetric-Splat Release):** Single fixed hybrid ensemble auto-downloaded from HuggingFace (`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`: `WSMSignedFiberHead-v3` + `116 keV`-balanced, chirality-preserving SDHN `argus_peel_v6_116bal.pth` `[0.30]` + `reader_v3_peel_v6_116bal.pth` `[0.20]`) fused via **weighted 3-way geometric mean** with upstream cleared PU `domenicor046/reader-v4` (`[0.50]`, `pu_floor=0.25`) + `scrollprize/winding_surface_model_v2`, using `+0.75` vox recto reading, automatic per-sheet fiber-axis alignment, and symmetric `[-2, -1, 0, +1, +2]` vox 3D splatting.
+- **Audited Non-Overlap:** `8,657` logged training crops across `17` compliance manifests — **`0` reserved top-1/3 Grand Prize violations** (minimum safety margin `+408` to `+3,184` voxels).
 
 ![Zero-Mesh 3D Ink Detection Overview](submission/figures/show_and_tell_hero.png)
 
@@ -25,11 +25,11 @@ Four standalone pieces you can drop straight into any 2.5D or 3D Vesuvius pipeli
 
 | Deliverable | Link | Purpose |
 | :--- | :--- | :--- |
-| **Method Write-Up & Judge Spec** | [`submission/WRITEUP.md`](submission/WRITEUP.md) | Full v2.4 architecture, compliance proof, Phase 18–24 results, and recommended **3-voxel (`[-1, +1]`) recto rendering slab** |
-| **Reproduce (Docker / Podman / `uv`)** | [`submission/REPRODUCE.md`](submission/REPRODUCE.md) | Copy-paste commands for whole-volume or z-ROI OME-Zarr inference (auto-downloads v2.4 weights) |
-| **Public Model Weights (MIT)** | [`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`](https://huggingface.co/brettmichaelgreen/vesuvius-3d-ink-wsm-peel) | v2.4: `wsm_signed_fiber_head_v3.pt` (`5.26 MiB`) + `argus_peel_v5_sdhn_soup.pth` + `reader_v3_peel_v5_sdhn.pth` (`269 MiB` custom total) + upstream `domenicor046/reader-v4` |
+| **Method Write-Up & Judge Spec** | [`submission/WRITEUP.md`](submission/WRITEUP.md) | Full v2.5 architecture, compliance proof, Phase 18–25 results (incl. 38-crop leak-free DEV + Blind Lockbox), and recommended **3-voxel (`[-1, +1]`) recto rendering slab** |
+| **Reproduce (Docker / Podman / `uv`)** | [`submission/REPRODUCE.md`](submission/REPRODUCE.md) | Copy-paste commands for whole-volume or z-ROI OME-Zarr inference (auto-downloads v2.5 weights) |
+| **Public Model Weights (MIT)** | [`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`](https://huggingface.co/brettmichaelgreen/vesuvius-3d-ink-wsm-peel) | v2.5: `wsm_signed_fiber_head_v3.pt` (`5.26 MiB`) + `argus_peel_v6_116bal.pth` + `reader_v3_peel_v6_116bal.pth` (`269 MiB` custom total) + upstream `domenicor046/reader-v4` |
 | **Training Data Provenance** | [`submission/TRAINING_DATA_PROVENANCE.md`](submission/TRAINING_DATA_PROVENANCE.md) | Every pretrained component, training volume, scan ID, and z-range margin below reserved boundaries |
-| **Machine-Readable Training Regions** | [`submission/training_regions.csv`](submission/training_regions.csv) | All 64 manifest/scroll coordinate bounds (`0` reserved GP violations) |
+| **Machine-Readable Training Regions** | [`submission/training_regions.csv`](submission/training_regions.csv) | All 65 manifest/scroll coordinate bounds (`0` reserved GP violations) |
 | **SHA-256 & Zarr Verification Manifest** | [`submission/submission_manifest.json`](submission/submission_manifest.json) | Full SHA-256 checkpoint hashes + `15` verified production OME-Zarr outputs |
 | **Standalone Inference CLI** | [`scripts/predict_volume.py`](scripts/predict_volume.py) | Bounded-RAM streaming OME-NGFF v0.4 `uint8` Zarr v2 inference (local or S3 URL) |
 | **Container Build (CUDA 12.8)** | [`docker/Dockerfile`](docker/Dockerfile) | Verified reproducible Docker & Podman container (`PyTorch 2.8.0+cu128`, `Zarr 2.18.7`) |
@@ -65,12 +65,28 @@ docker run --rm --gpus all \
 ```
 
 ### Recommended Judge Rendering Settings
-- **Preferred Recto Rendering Slab:** **`3` voxels (`d ∈ [-1, +1]` around recto, `~26–28 µm` mean or max projection)** — our v2.3 recto-aligned 5-tap splat `wsm_slab_offsets = (-0.75, 0.0, +0.75, +1.50, +2.25)` matches the exact measured `+0.75` vox `WSM-v2` centerline-to-recto offset, cutting verso bleed by `-34%` (`vr: 0.227 → 0.150`) while preserving tight single-sheet localization (`far/r = 0.02–0.09`).
+- **Preferred Recto Rendering Slab:** **`3` voxels (`d ∈ [-1, +1]` around recto, `~26–28 µm` mean or max projection)** — our v2.5 symmetric 5-tap splat `wsm_slab_offsets = (-2.0, -1.0, 0.0, +1.0, +2.0)` bridges `±2.0` vox papyrus wrinkle undulations without swiss-cheese dropouts while cutting far-side bleed `fr` by **`-35%` to `-39%`** vs v2.4 and keeping single-sheet localization tight.
 - **Preferred Reconstruction:** **Original ESRF Night Rail OME-Zarr reconstructions** (`8.640 µm / 116 keV` and `9.362 µm / 113 keV`).
 
 ---
 
 ## Latest Zero-Mesh 3D Results & Visualizations
+
+### Phase 25 v2.5 Release (`116-keV-Balanced + Symmetric Splat`: `+5.32%` DEV / `+3.78%` Blind Lockbox Zero-Shot ROC, `2.0×` Recall, & New `0.8373 / 0.8740` Legacy 7-Seg Record)
+
+Auditing our v2.4 release on a **38-crop leak-free expanded benchmark** (`26` brand-new DEV crops + `12` strictly sealed Zero-Shot `PHerc1447` Lockbox crops, all `>= 300` vox disjoint from legacy eval) uncovered two subtle overfitting/recall bottlenecks in v2.4:
+1. **Asymmetric Splat Drift:** While shifting *reading* to `+0.75` vox genuinely improved zero-shot ROC (`+1.0%`), shifting 3D *splatting* to `(-0.75..+2.25)` overfit the 7-crop gate and punched `±2 vox` cutouts on wrinkled papyrus. Re-centering to symmetric **`wsm_slab_offsets = (-2.0, -1.0, 0.0, +1.0, +2.0)`** (`0` extra compute) boosted zero-shot ROC by **`+5.07%` DEV / `+3.65%` Lockbox** while cutting far-side bleed `fr` by **`-34%` to `-39%`**.
+2. **`116 keV` Training Domain Shortcut:** v2.4 had `0` positive `8.64 µm / 116 keV` inked slabs vs `435` negative `116 keV` blank/HN samples, suppressing zero-shot `116 keV` recall. Harvesting `96` compliant native `8.640 µm / 116 keV` positive slabs from `14` eval-disjoint non-GP `PHerc0009B` cubes (`phase25_116kev_pos_manifest.jsonl`, `0` GP overlap), removing chiral-corrupting H/V mirror flips, and training **`argus_peel_v6_116bal.pth`** (from cleared `ruiconte/argus-v3`) + **`reader_v3_peel_v6_116bal.pth`** (from cleared `domenicor046/reader-v3`) **eliminated the `116 keV` shortcut** and **doubled `R@50` recall (`9.2% → 18.1%`)** while winning **10/12 strictly blind Lockbox crops** and setting new all-time highs on the legacy 7-seg gate (`0.8373 ROC / 0.8740 PR`)!
+
+| System *(Zero-Mesh `256³`, identical 3-reader speed)* | DEV ALN8 ROC / PR | DEV R@50 | DEV NG8 ROC / PR | **Blind Lockbox ALL12 ROC / PR** | **Lockbox ALN7 ROC / PR** | Lockbox `fr` | Legacy 7-Seg ROC / PR | `PHerc0800` `4× >0.35` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Live v2.4 Balanced (`offs -0.75..+2.25`) | `0.6871 / 0.5770` | `9.2%` | `0.7933 / 0.7726` | `0.6512 / 0.4889` | `0.7574 / 0.6251` | `0.253` | `0.8297 / 0.8667` | **`0.152%`** |
+| Ablation: v2.4 weights @ `sym20` (`-2..+2`) | `0.7378 / 0.6162` | `14.7%` | **`0.8370 / 0.8130`** | `0.6877 / 0.5188` | **`0.7766`** `/ 0.6393` | `0.166` | — | `0.179%` |
+| **Live v2.5 `116-keV-Balanced` (`arg_v6 + rv3_v6 @ sym20`)** | **`0.7403 / 0.6224`** *(+5.3/+4.5)* | **`18.1%` (`2.0×`)** | `0.8349 / 0.8095` | **`0.6890 / 0.5239`** *(10/12 wins)* | `0.7764 /` **`0.6406`** | **`0.165`** *(-35%)* | **`0.8373 / 0.8740`** *(HIGH)* | `0.253%` *(legacy max `0.260`)* |
+
+![Phase 25 v2.5 38-Crop DEV + Sealed Lockbox Benchmark](submission/figures/v2p5_lockbox_benchmark.png)
+
+![Phase 25 v2.5 Zero-Shot Grand Prize Greek Letters](submission/figures/v2p5_116bal_gp_zeroshot.png)
 
 ### Phase 24 v2.4 Release (`Self-Distilled Recto+FA Hard-Neg`: New All-Time High `0.8667` PR + `-42%` Real-World Stress FPs)
 

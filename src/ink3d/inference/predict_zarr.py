@@ -349,7 +349,7 @@ def build_incrop_predictor(
     surface_tile_size: int = 192,
     surface_stride: int = 64,
     atlas_slab_offsets: Sequence[float] = (-0.5, 0.5, 1.5),
-    wsm_slab_offsets: Sequence[float] = (-0.75, 0.0, 0.75, 1.50, 2.25),
+    wsm_slab_offsets: Sequence[float] = (-2.0, -1.0, 0.0, 1.0, 2.0),
     slab_offsets: Sequence[float] = (-1.0, 0.0, 1.0),
     dual_dino_weight: float = 0.55,
     vol_stats: tuple[float, float] | None = None,
@@ -562,8 +562,11 @@ def smoke_zarr(
 
 DEFAULT_HF_WEIGHTS_REPO = "brettmichaelgreen/vesuvius-3d-ink-wsm-peel"
 HF_WEIGHTS_FILENAME_MAP: dict[str, str] = {
-    # v2.4 default checkpoints (unmodified PU reader-v4 + self-distilled +0.75 recto/FA dual-topK HN argus soup & reader-v3)
+    # v2.5 default checkpoints (unmodified PU reader-v4 + 116-keV-balanced chirality-preserving SDHN argus-v3 & reader-v3)
     "wsm_signed_fiber_head_v3.pt": "wsm_signed_fiber_head_v3.pt",
+    "argus_peel_v6_116bal.pth": "argus_peel_v6_116bal.pth",
+    "reader_v3_peel_v6_116bal.pth": "reader_v3_peel_v6_116bal.pth",
+    # v2.4 backward-compatible checkpoints
     "argus_peel_v5_sdhn_soup.pth": "argus_peel_v5_sdhn_soup.pth",
     "reader_v3_peel_v5_sdhn.pth": "reader_v3_peel_v5_sdhn.pth",
     # v2.3 backward-compatible checkpoints
@@ -625,8 +628,8 @@ def run(
     readers: list[str] = typer.Option(
         [
             "reader-v4",
-            "runs/phase24_release_v2p4/argus_peel_v5_sdhn_soup.pth",
-            "runs/phase24_release_v2p4/reader_v3_peel_v5_sdhn.pth",
+            "runs/phase25_release_v2p5/argus_peel_v6_116bal.pth",
+            "runs/phase25_release_v2p5/reader_v3_peel_v6_116bal.pth",
         ],
         help="Cleared or fine-tuned 2.5D peel readers.",
     ),
@@ -1060,8 +1063,8 @@ def volume(
     readers: list[str] = typer.Option(
         [
             "reader-v4",
-            "runs/phase24_release_v2p4/argus_peel_v5_sdhn_soup.pth",
-            "runs/phase24_release_v2p4/reader_v3_peel_v5_sdhn.pth",
+            "runs/phase25_release_v2p5/argus_peel_v6_116bal.pth",
+            "runs/phase25_release_v2p5/reader_v3_peel_v6_116bal.pth",
         ],
         help="Cleared or fine-tuned 2.5D peel readers.",
     ),

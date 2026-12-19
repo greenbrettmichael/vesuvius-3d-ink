@@ -167,6 +167,8 @@ def test_v2_hf_weights_map_and_hardened_verso_flip_defaults():
     assert DEFAULT_HF_WEIGHTS_REPO == "brettmichaelgreen/vesuvius-3d-ink-wsm-peel"
     for fname in (
         "wsm_signed_fiber_head_v3.pt",
+        "argus_peel_v6_116bal.pth",
+        "reader_v3_peel_v6_116bal.pth",
         "argus_peel_v5_sdhn_soup.pth",
         "reader_v3_peel_v5_sdhn.pth",
         "argus_peel_v4_hn.pth",
@@ -192,13 +194,13 @@ def test_v2_hf_weights_map_and_hardened_verso_flip_defaults():
     assert sig.parameters["reader_fusion_mode"].default == "geom"
 
     sig_p = inspect.signature(InCropSheetPeelPredictor.__init__)
-    assert tuple(sig_p.parameters["wsm_slab_offsets"].default) == (-0.75, 0.0, 0.75, 1.50, 2.25)
+    assert tuple(sig_p.parameters["wsm_slab_offsets"].default) == (-2.0, -1.0, 0.0, 1.0, 2.0)
     assert sig_p.parameters["reader_fusion_mode"].default == "geom"
     assert sig_p.parameters["read_depth_shift"].default == pytest.approx(0.75)
     assert sig_p.parameters["enable_fiber_align"].default is True
 
     sig_b = inspect.signature(build_incrop_predictor)
-    assert tuple(sig_b.parameters["wsm_slab_offsets"].default) == (-0.75, 0.0, 0.75, 1.50, 2.25)
+    assert tuple(sig_b.parameters["wsm_slab_offsets"].default) == (-2.0, -1.0, 0.0, 1.0, 2.0)
     assert sig_b.parameters["reader_fusion_mode"].default == "geom"
     assert sig_b.parameters["read_depth_shift"].default == pytest.approx(0.75)
     assert sig_b.parameters["enable_fiber_align"].default is True

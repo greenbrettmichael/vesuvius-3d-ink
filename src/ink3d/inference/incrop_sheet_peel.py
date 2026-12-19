@@ -1377,7 +1377,7 @@ class InCropSheetPeelPredictor:
         sheet_smooth_sigma: float = 1.0,
         slab_offsets: Sequence[float] = (-1.0, 0.0, 1.0),
         atlas_slab_offsets: Sequence[float] = (-0.5, 0.5, 1.5),
-        wsm_slab_offsets: Sequence[float] = (-0.75, 0.0, 0.75, 1.50, 2.25),
+        wsm_slab_offsets: Sequence[float] = (-2.0, -1.0, 0.0, 1.0, 2.0),
     ) -> None:
         self.surface_model = surface_model
         self.atlas_surface_model = atlas_surface_model
