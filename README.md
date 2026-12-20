@@ -4,8 +4,8 @@ Strictly prize-compliant **Pure-3D Volumetric Ink Detection** for the [Vesuvius 
 
 - **Pure-3D Local Function:** $f: \mathbb{R}^{256^3} \to [0,1]^{256^3}$ (`<= 2.40 mm` single-crop FOV, auto-capped to `<= 2.50 mm` at any voxel spacing), Hann overlap blending only.
 - **Zero External Prior Information:** Zero meshes (`tifxyz`), zero precomputed segmentation, zero umbilicus, zero whole-volume normalization stats, and zero cross-crop state at inference.
-- **Identical Weights Across All Scrolls (v2.6 `PHercParis4` `2.4→9 µm` Physics Curriculum + Voronoi Competing `±3` Splat Release):** Single fixed hybrid ensemble auto-downloaded from HuggingFace (`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`: `WSMSignedFiberHead-v3` + `PHercParis4` physics-curriculum & `116 keV`-balanced SDHN `argus_peel_v7_p4phys.pth` `[0.30]` + `reader_v3_peel_v7_p4phys.pth` `[0.20]`) fused via **weighted 3-way geometric mean** with upstream cleared PU `domenicor046/reader-v4` (`[0.50]`, `pu_floor=0.25`) + `scrollprize/winding_surface_model_v2`, using `+0.75` vox recto reading, automatic per-sheet fiber-axis alignment, and **Voronoi competing `[-3, -2, -1, 0, +1, +2, +3]` vox (`voronoi_sigma=0.60`) 3D splatting**.
-- **Audited Non-Overlap:** `8,757` logged training crops across `18` compliance manifests — **`0` reserved top-1/3 Grand Prize violations** (minimum safety margin `+408` to `+3,184` voxels).
+- **Identical Weights Across All Scrolls (v2.7 Harmonic Interior Hole-Bridging + Tapered Voronoi `±4` Splat Release):** Single fixed hybrid ensemble auto-downloaded from HuggingFace (`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`: `WSMSignedFiberHead-v3` + `PHercParis4` physics-curriculum & `116 keV`-balanced SDHN `argus_peel_v7_p4phys.pth` `[0.30]` + `reader_v3_peel_v7_p4phys.pth` `[0.20]`) fused via **weighted 3-way geometric mean** with upstream cleared PU `domenicor046/reader-v4` (`[0.50]`, `pu_floor=0.25`) + `scrollprize/winding_surface_model_v2`, using **harmonic 3D interior sheet hole-bridging** (`closing_r=12`, `max_dist=18 px`), `+0.75` vox recto reading, automatic per-sheet fiber-axis alignment, and **tapered Voronoi competing `[-4..+4]` vox (`voronoi_sigma=0.60`, `outer_tap_amp=0.40`) 3D splatting**.
+- **Audited Non-Overlap:** `8,975` logged training crops across `20` compliance manifests — **`0` reserved top-1/3 Grand Prize violations** (minimum safety margin `+408` to `+3,184` voxels).
 
 ![Zero-Mesh 3D Ink Detection Overview](submission/figures/show_and_tell_hero.png)
 
@@ -25,9 +25,9 @@ Four standalone pieces you can drop straight into any 2.5D or 3D Vesuvius pipeli
 
 | Deliverable | Link | Purpose |
 | :--- | :--- | :--- |
-| **Method Write-Up & Judge Spec** | [`submission/WRITEUP.md`](submission/WRITEUP.md) | Full v2.6 architecture, compliance proof, Phase 18–26 results (incl. 38-crop leak-free DEV + Blind Lockbox & `2.4→9 µm` physics transfer), and recommended **3-voxel (`[-1, +1]`) recto rendering slab** |
-| **Reproduce (Docker / Podman / `uv`)** | [`submission/REPRODUCE.md`](submission/REPRODUCE.md) | Copy-paste commands for whole-volume or z-ROI OME-Zarr inference (auto-downloads v2.6 weights) |
-| **Public Model Weights (MIT)** | [`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`](https://huggingface.co/brettmichaelgreen/vesuvius-3d-ink-wsm-peel) | v2.6: `wsm_signed_fiber_head_v3.pt` (`5.26 MiB`) + `argus_peel_v7_p4phys.pth` + `reader_v3_peel_v7_p4phys.pth` (`269 MiB` custom total) + upstream `domenicor046/reader-v4` |
+| **Method Write-Up & Judge Spec** | [`submission/WRITEUP.md`](submission/WRITEUP.md) | Full v2.7 architecture, compliance proof, Phase 18–26.1 results (incl. harmonic sheet hole-bridging, tapered Voronoi `±4`, 38-crop DEV + Blind Lockbox, & Track B pure-3D study), and recommended **3-voxel (`[-1, +1]`) recto rendering slab** |
+| **Reproduce (Docker / Podman / `uv`)** | [`submission/REPRODUCE.md`](submission/REPRODUCE.md) | Copy-paste commands for whole-volume or z-ROI OME-Zarr inference (auto-downloads v2.6/v2.7 weights) |
+| **Public Model Weights (MIT)** | [`brettmichaelgreen/vesuvius-3d-ink-wsm-peel`](https://huggingface.co/brettmichaelgreen/vesuvius-3d-ink-wsm-peel) | v2.6/v2.7: `wsm_signed_fiber_head_v3.pt` (`5.26 MiB`) + `argus_peel_v7_p4phys.pth` + `reader_v3_peel_v7_p4phys.pth` (`269 MiB` custom total) + upstream `domenicor046/reader-v4` |
 | **Training Data Provenance** | [`submission/TRAINING_DATA_PROVENANCE.md`](submission/TRAINING_DATA_PROVENANCE.md) | Every pretrained component, training volume, scan ID, and z-range margin below reserved boundaries |
 | **Machine-Readable Training Regions** | [`submission/training_regions.csv`](submission/training_regions.csv) | All 66 manifest/scroll coordinate bounds (`0` reserved GP violations) |
 | **SHA-256 & Zarr Verification Manifest** | [`submission/submission_manifest.json`](submission/submission_manifest.json) | Full SHA-256 checkpoint hashes + `15` verified production OME-Zarr outputs |
@@ -65,12 +65,28 @@ docker run --rm --gpus all \
 ```
 
 ### Recommended Judge Rendering Settings
-- **Preferred Recto Rendering Slab:** **`3` voxels (`d ∈ [-1, +1]` around recto, `~26–28 µm` mean or max projection)** — our v2.6 **Voronoi competing `±3` splat** (`wsm_slab_offsets = (-3, -2, -1, 0, +1, +2, +3)`, `voronoi_sigma = 0.60`) smoothly assigns every voxel to its nearest local peeled sheet (`exp(-0.5 * (d / 0.60)^2)`), recovering `±2.5–3.0` vox papyrus wrinkle offsets without merging adjacent wraps (`pmh47` cross-section verified).
+- **Preferred Recto Rendering Slab:** **`3` voxels (`d ∈ [-1, +1]` around recto, `~26–28 µm` mean or max projection)** — our v2.7 **harmonic interior hole-bridging (`closing_r=12, max_dist=18 px`) + tapered Voronoi competing `±4` splat** (`wsm_slab_offsets = (-4..+4)`, `voronoi_sigma = 0.60`, `outer_tap_amp = 0.40`) closes ink-induced surface dropouts and recovers local `±4` vox wrinkle offsets while keeping high-confidence `>0.35` ink razor-thin and inter-wrap air gaps completely separated (`Z=128` cross-section verified).
 - **Preferred Reconstruction:** **Original ESRF Night Rail OME-Zarr reconstructions** (`8.640 µm / 116 keV` and `9.362 µm / 113 keV`).
 
 ---
 
 ## Latest Zero-Mesh 3D Results & Visualizations
+
+### Phase 26.1 v2.7 Release (Harmonic Interior Hole-Bridging + Tapered Voronoi `±4` Splat: **`0.7342 / 0.5586`** Blind Lockbox [`+1.32% / +0.88%`, `9/12` ROC & `10/12` PR Wins], **`0.8730 / 0.8967`** Legacy 7-Seg Record, & Lower Blank FP — Zero Extra Weights!)
+
+A forensic peel-geometry audit across all 22 GT DEV crops revealed that `WSM-v2` already peels `99.6–100%` of surfaces with `0.00` median normal error, while missed `116 keV` ink strokes came from two purely geometric sources: **(1) small interior dropout holes** where thick ink locally attenuated `WSM-v2`'s papyrus band (`56%` of missed GT on `P1447_w060_dev07`), and **(2) local `±4` vox ink/wrinkle normal offsets** just outside `v2.6`'s `±3` splat. Fixing both with zero extra neural networks (`~50 ms/crop` overhead, identical `v2.6` weights):
+1. **Harmonic 3D Interior Hole-Bridging (`harmonic_bridge_sheets`, `closing_r=12`, `max_dist=18 px`):** Anchors all originally peeled sheet pixels bit-exact while filling interior holes & enclosed bays via 30-step Jacobi harmonic 3D coordinate/normal relaxation before multi-reader inference. Even at identical `Voronoi ±3` (`vr = 0.27`), this alone lifted DEV `ALN8` by `+0.93% ROC / +1.29% PR` while lowering `PHerc0800_blank` FP (`0.249% → 0.245%`, max `0.754 → 0.737`).
+2. **Tapered Voronoi Competing `±4` Splatting (`wsm_slab_offsets = (-4..+4)`, `voronoi_sigma = 0.60`, `outer_tap_amp = 0.40`):** Extends Voronoi competition (`wt_eps = 1e-20`) to `±4` vox with a `0.40` outer-tap amplitude taper so `>0.35` ink remains razor-thin and adjacent wraps never merge (`Z=128` cross-section verified). On the **one-shot 12-Crop Blind `PHerc1447` Lockbox**, **v2.7** set a new all-time high of **`0.7342 ROC / 0.5586 PR`** (`+1.32% / +0.88%` over v2.6; **`+4.41% / +4.09%` over v2.5**; **`9/12` ROC & `10/12` PR head-to-head blind wins**), pushed **DEV ALN8** to **`0.8065 / 0.6791`** (`+2.22% / +2.40%`), **DEV NG8** to **`0.9022 / 0.8662`** (`+1.43% / +1.20%`), and set a new **Legacy 7-Seg Human-GT all-time high of `0.8730 ROC / 0.8967 PR`** (`PHerc0800_blank max = 0.257, 0.000% >0.35`)!
+
+| System *(Zero-Mesh `256³`, identical `v2.6` weights)* | DEV ALN8 ROC / PR | DEV ZS14 ROC / PR | DEV NG8 ROC / PR | **Blind Lockbox ALL12 ROC / PR** | **Legacy 7-Seg ROC / PR** | `PHerc0800` `4× >0.35` (max) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Live v2.5 (`116-bal`, `std ±2`) | `0.7394 / 0.6196` | `0.7250 / 0.5944` | `0.8346 / 0.8104` | `0.6901 / 0.5177` | `0.8373 / 0.8740` | `0.309%` (`0.840`) |
+| Live v2.6 (`P4-Physics + Vor ±3`, exact unclipped) | `0.7843 / 0.6551` | `0.7606 / 0.6261` | `0.8879 / 0.8542` | `0.7210 / 0.5498` | `0.8659 / 0.8923` | `0.249%` (`0.754`) |
+| **Live v2.7 (`Bridge r12 + Tapered Vor ±4, a4=0.40`)** | **`0.8065 / 0.6791`** *(+2.2/+2.4)* | **`0.7806 / 0.6466`** *(+2.0/+2.1)* | **`0.9022 / 0.8662`** *(+1.4/+1.2)* | **`0.7342 / 0.5586`** *(+1.3/+0.9; 9/12, 10/12)* | **`0.8730 / 0.8967`** *(ALL-TIME HIGH)* | **`0.245%` (`0.737`)** *(LOWER FP)* |
+
+![Phase 26.1 v2.7 Blind Lockbox, DEV, and Legacy 7-Seg Benchmark](submission/figures/v2p7_lockbox_bridge_benchmark.png)
+
+![Phase 26.1 v2.7 3D Cross-Section Air-Gap & Hole-Bridging QA](submission/figures/v2p7_bridge_cross_section.png)
 
 ### Phase 26 v2.6 Release (`PHercParis4` `2.4 → 9 µm` Physics Curriculum + Voronoi Competing `±3` Splat: `+3.18%` Blind Lockbox ROC / `+2.58%` PR, `10/12` Wins on Both, `-29%` Blank FP, & New `0.8659 / 0.8923` Legacy 7-Seg Record)
 

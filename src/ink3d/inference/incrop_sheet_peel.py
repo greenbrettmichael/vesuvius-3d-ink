@@ -441,6 +441,83 @@ def peel_sheets_subvoxel(
     )
 
 
+def harmonic_bridge_sheets(
+    sheets: PeeledSheets,
+    side: int,
+    *,
+    closing_r: int = 12,
+    max_dist: float = 18.0,
+    n_iter: int = 30,
+) -> PeeledSheets:
+    """Smoothly bridge interior WSM-v2 dropout holes & bays on peeled sheets via harmonic 3D inpainting.
+
+    Keeps all originally peeled pixels bit-exact while filling interior holes (`binary_fill_holes`)
+    and enclosed bays (`binary_closing`) up to `max_dist` sheet pixels away from valid detections,
+    eliminating ink-induced surface dropouts before 2.5D multi-reader inference.
+    """
+    if closing_r <= 0 or max_dist <= 0.0:
+        return sheets
+    pts_all = sheets.points.detach().cpu().numpy().copy()
+    nrm_all = sheets.normals.detach().cpu().numpy().copy()
+    msk_all = sheets.masks.detach().cpu().numpy().copy().astype(bool)
+    n_sheets = int(msk_all.shape[0])
+
+    for s in range(n_sheets):
+        mk = msk_all[s]
+        if int(mk.sum()) < 256:
+            continue
+        pad = closing_r + 2
+        target = ndi.binary_fill_holes(mk) | ndi.binary_closing(np.pad(mk, pad), iterations=closing_r)[pad:-pad, pad:-pad]
+        hole = target & (~mk)
+        if not hole.any():
+            continue
+        dist, idx = ndi.distance_transform_edt(~mk, return_indices=True)
+        hole = hole & (dist <= float(max_dist))
+        if not hole.any():
+            continue
+
+        p = pts_all[s]
+        n = nrm_all[s]
+        for c in range(3):
+            pc = p[..., c]
+            pc[hole] = pc[idx[0][hole], idx[1][hole]]
+            for _ in range(n_iter):
+                nbr = 0.25 * (
+                    np.roll(pc, 1, axis=0)
+                    + np.roll(pc, -1, axis=0)
+                    + np.roll(pc, 1, axis=1)
+                    + np.roll(pc, -1, axis=1)
+                )
+                pc[hole] = nbr[hole]
+            p[..., c] = pc
+
+            nc = n[..., c]
+            nc[hole] = nc[idx[0][hole], idx[1][hole]]
+            for _ in range(n_iter):
+                nbr = 0.25 * (
+                    np.roll(nc, 1, axis=0)
+                    + np.roll(nc, -1, axis=0)
+                    + np.roll(nc, 1, axis=1)
+                    + np.roll(nc, -1, axis=1)
+                )
+                nc[hole] = nbr[hole]
+            n[..., c] = nc
+
+        n_norm = np.linalg.norm(n, axis=-1, keepdims=True)
+        n /= np.maximum(n_norm, 1e-6)
+        inb = ((p >= 0.0) & (p <= float(side - 1))).all(axis=-1)
+        pts_all[s] = p
+        nrm_all[s] = n
+        msk_all[s] = mk | (hole & inb)
+
+    dev = sheets.points.device
+    return PeeledSheets(
+        points=torch.from_numpy(pts_all).to(dev),
+        normals=torch.from_numpy(nrm_all).to(dev),
+        masks=torch.from_numpy(msk_all).to(dev),
+    )
+
+
 def _pooled_structure_tensor_2d(
     slices_dhw: np.ndarray,
     mask_2d: np.ndarray,
@@ -941,13 +1018,17 @@ def splat_sheets_to_crop(
     *,
     slab_offsets: Sequence[float] = (-1.0, 0.0, 1.0),
     voronoi_sigma: float | None = None,
+    outer_tap_amp: float = 1.0,
+    outer_tap_min_abs_d: float = 3.5,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Trilinearly splat sheet ink onto a razor-thin `(side, side, side)` recto band.
 
-    When `voronoi_sigma` is provided (e.g. `0.60` for symmetric `±3` WSM-v2 splatting),
+    When `voronoi_sigma` is provided (e.g. `0.60` for symmetric `±3` or tapered `±4` WSM-v2 splatting),
     uses sharp Voronoi distance competition (`exp(-0.5 * ((d - mid) / voronoi_sigma)^2)`)
     so the closest wrap dominates `>99%` where adjacent wraps crowd while outer taps cleanly
-    cover `±2.5..3.0 vox` WSM-v2 wrinkle offsets with zero wrap merging.
+    cover wrinkle/ink normal offsets with zero wrap merging. When `outer_tap_amp < 1.0` (e.g. `0.40`
+    for `|d| >= 3.5`), outer `±4` taps are softly tapered so high-confidence `>0.35` ink remains
+    razor-thin while still recovering local `±4` voxel offsets.
 
     Returns `(prob_vol, cov_weight)` where `cov_weight > 0` marks voxels covered by a peeled sheet.
     """
@@ -967,14 +1048,16 @@ def splat_sheets_to_crop(
     mid_depth = float(np.median(offs_arr))
     use_voronoi = voronoi_sigma is not None and float(voronoi_sigma) > 0.0
     use_gauss = (not use_voronoi) and (len(slab_offsets) >= 4)
-    wt_eps = 1e-10 if use_voronoi else 1e-5
+    wt_eps = 1e-20 if use_voronoi else 1e-5
     for depth in slab_offsets:
+        rel_d = abs(float(depth) - mid_depth)
         if use_voronoi:
-            d_wt = math.exp(-0.5 * ((float(depth) - mid_depth) / float(voronoi_sigma)) ** 2)
+            d_wt = math.exp(-0.5 * (rel_d / float(voronoi_sigma)) ** 2)
         elif use_gauss:
-            d_wt = math.exp(-0.5 * ((float(depth) - mid_depth) / 1.10) ** 2)
+            d_wt = math.exp(-0.5 * (rel_d / 1.10) ** 2)
         else:
-            d_wt = 1.0 if abs(float(depth) - mid_depth) < 1e-4 else 0.65
+            d_wt = 1.0 if rel_d < 1e-4 else 0.65
+        amp = float(outer_tap_amp) if rel_d >= float(outer_tap_min_abs_d) else 1.0
         q = p + float(depth) * n
         low = q.floor()
         frac = q - low
@@ -992,7 +1075,7 @@ def splat_sheets_to_crop(
                         continue
                     w = (wz[inside] * wy[inside] * wx[inside]) * d_wt
                     j = iz[inside] * stride[0] + iy[inside] * stride[1] + ix[inside] * stride[2]
-                    value.index_add_(0, j, w * v[inside])
+                    value.index_add_(0, j, w * (amp * v[inside]))
                     weight.index_add_(0, j, w)
 
     val_3d = value.view(side, side, side)
@@ -1386,8 +1469,11 @@ class InCropSheetPeelPredictor:
         sheet_smooth_sigma: float = 1.0,
         slab_offsets: Sequence[float] = (-1.0, 0.0, 1.0),
         atlas_slab_offsets: Sequence[float] = (-0.5, 0.5, 1.5),
-        wsm_slab_offsets: Sequence[float] = (-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0),
+        wsm_slab_offsets: Sequence[float] = (-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0),
         wsm_voronoi_sigma: float | None = 0.60,
+        wsm_outer_tap_amp: float = 0.40,
+        bridge_closing_r: int = 12,
+        bridge_max_dist: float = 18.0,
     ) -> None:
         self.surface_model = surface_model
         self.atlas_surface_model = atlas_surface_model
@@ -1432,6 +1518,9 @@ class InCropSheetPeelPredictor:
         self.atlas_slab_offsets = tuple(atlas_slab_offsets)
         self.wsm_slab_offsets = tuple(wsm_slab_offsets)
         self.wsm_voronoi_sigma = float(wsm_voronoi_sigma) if wsm_voronoi_sigma is not None else None
+        self.wsm_outer_tap_amp = float(wsm_outer_tap_amp)
+        self.bridge_closing_r = int(bridge_closing_r)
+        self.bridge_max_dist = float(bridge_max_dist)
         self._crop_counter = 0
 
     @torch.inference_mode()
@@ -1447,6 +1536,7 @@ class InCropSheetPeelPredictor:
         phase: torch.Tensor | None = None,
         fiber_field: torch.Tensor | None = None,
         voronoi_sigma: float | None = None,
+        outer_tap_amp: float = 1.0,
     ) -> tuple[torch.Tensor | None, torch.Tensor | None, int]:
         sheets = peel_sheets_subvoxel(
             band,
@@ -1461,6 +1551,13 @@ class InCropSheetPeelPredictor:
         )
         if sheets is None:
             return None, None, 0
+        if self.bridge_closing_r > 0:
+            sheets = harmonic_bridge_sheets(
+                sheets,
+                side=side,
+                closing_r=self.bridge_closing_r,
+                max_dist=self.bridge_max_dist,
+            )
         r_bs = 8
         if self.device.type == "cuda":
             try:
@@ -1486,7 +1583,12 @@ class InCropSheetPeelPredictor:
             batch_size=r_bs,
         )
         peel_vol, cov_wt = splat_sheets_to_crop(
-            sheet_probs, sheets, side, slab_offsets=slab_offsets, voronoi_sigma=voronoi_sigma
+            sheet_probs,
+            sheets,
+            side,
+            slab_offsets=slab_offsets,
+            voronoi_sigma=voronoi_sigma,
+            outer_tap_amp=outer_tap_amp,
         )
         return peel_vol, cov_wt, int(sheets.points.shape[0])
 
@@ -1552,6 +1654,7 @@ class InCropSheetPeelPredictor:
                 phase=phase,
                 fiber_field=learned_fiber,
                 voronoi_sigma=self.wsm_voronoi_sigma,
+                outer_tap_amp=self.wsm_outer_tap_amp,
             )
             t_peel_read = _time.perf_counter() - t1
             mode_note = f"wsm_v2{'+sf' if self.wsm_signed_head is not None else ''}:{n_sheets}sh"
@@ -1589,6 +1692,7 @@ class InCropSheetPeelPredictor:
                 phase=phase_w,
                 fiber_field=learned_fiber,
                 voronoi_sigma=self.wsm_voronoi_sigma,
+                outer_tap_amp=self.wsm_outer_tap_amp,
             )
             t_peel_read = _time.perf_counter() - t1
             mode_note = f"dual_wsm:dino={n_d}sh+wsm={n_w}sh"

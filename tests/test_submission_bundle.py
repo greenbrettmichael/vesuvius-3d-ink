@@ -196,15 +196,21 @@ def test_v2_hf_weights_map_and_hardened_verso_flip_defaults():
     assert sig.parameters["reader_fusion_mode"].default == "geom"
 
     sig_p = inspect.signature(InCropSheetPeelPredictor.__init__)
-    assert tuple(sig_p.parameters["wsm_slab_offsets"].default) == (-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0)
+    assert tuple(sig_p.parameters["wsm_slab_offsets"].default) == (-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0)
     assert sig_p.parameters["wsm_voronoi_sigma"].default == pytest.approx(0.60)
+    assert sig_p.parameters["wsm_outer_tap_amp"].default == pytest.approx(0.40)
+    assert sig_p.parameters["bridge_closing_r"].default == 12
+    assert sig_p.parameters["bridge_max_dist"].default == pytest.approx(18.0)
     assert sig_p.parameters["reader_fusion_mode"].default == "geom"
     assert sig_p.parameters["read_depth_shift"].default == pytest.approx(0.75)
     assert sig_p.parameters["enable_fiber_align"].default is True
 
     sig_b = inspect.signature(build_incrop_predictor)
-    assert tuple(sig_b.parameters["wsm_slab_offsets"].default) == (-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0)
+    assert tuple(sig_b.parameters["wsm_slab_offsets"].default) == (-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0)
     assert sig_b.parameters["wsm_voronoi_sigma"].default == pytest.approx(0.60)
+    assert sig_b.parameters["wsm_outer_tap_amp"].default == pytest.approx(0.40)
+    assert sig_b.parameters["bridge_closing_r"].default == 12
+    assert sig_b.parameters["bridge_max_dist"].default == pytest.approx(18.0)
     assert sig_b.parameters["reader_fusion_mode"].default == "geom"
     assert sig_b.parameters["read_depth_shift"].default == pytest.approx(0.75)
     assert sig_b.parameters["enable_fiber_align"].default is True
@@ -283,3 +289,67 @@ def test_voronoi_competing_splat_prevents_wrap_merging_and_reaches_pm3():
     assert float(v_vor[16, 13, 16].item()) < 0.005
     assert float(v_std[16, 13, 16].item()) > 0.08
     assert float(v_vor[16, 13, 16].item()) < 0.10 * float(v_std[16, 13, 16].item())
+
+
+def test_harmonic_bridge_sheets_fills_interior_hole_preserves_valid_pixels():
+    import torch
+    from ink3d.inference.incrop_sheet_peel import PeeledSheets, harmonic_bridge_sheets
+
+    # Planar sheet at y=20.0 with a 6x6 interior dropout hole at rows [12..18], cols [12..18]
+    zz, xx = torch.meshgrid(
+        torch.arange(4, 36, dtype=torch.float32),
+        torch.arange(4, 36, dtype=torch.float32),
+        indexing="ij",
+    )
+    pts = torch.stack([zz, torch.full_like(zz, 20.0), xx], dim=-1)[None]
+    nrm = torch.zeros_like(pts)
+    nrm[..., 1] = 1.0
+    msk = torch.ones((1, 32, 32), dtype=torch.bool)
+    msk[0, 12:18, 12:18] = False
+    # Corrupt coordinates inside the hole so bridging must reconstruct them smoothly
+    pts[0, 12:18, 12:18, 1] = 0.0
+    nrm[0, 12:18, 12:18, 1] = 0.0
+
+    orig_valid_pts = pts[msk].clone()
+    sheets = PeeledSheets(points=pts, normals=nrm, masks=msk)
+    bridged = harmonic_bridge_sheets(sheets, side=64, closing_r=12, max_dist=18.0, n_iter=30)
+
+    # Interior hole must be 100% filled, valid pixels bit-exact, reconstructed y==20.0 & unit normal (0,1,0)
+    assert bool(bridged.masks[0, 12:18, 12:18].all().item()) is True
+    assert torch.equal(bridged.points[msk], orig_valid_pts)
+    assert float((bridged.points[0, 12:18, 12:18, 1] - 20.0).abs().max().item()) < 1e-3
+    assert float((bridged.normals[0, 12:18, 12:18, 1] - 1.0).abs().max().item()) < 1e-3
+
+
+def test_tapered_voronoi_pm4_prevents_wrap_merging_and_tapers_outer_tap():
+    import torch
+    from ink3d.inference.incrop_sheet_peel import PeeledSheets, splat_sheets_to_crop
+
+    zz, xx = torch.meshgrid(
+        torch.arange(6, 26, dtype=torch.float32),
+        torch.arange(6, 26, dtype=torch.float32),
+        indexing="ij",
+    )
+    pts = torch.stack([
+        torch.stack([zz, torch.full_like(zz, 10.0), xx], dim=-1),
+        torch.stack([zz, torch.full_like(zz, 16.0), xx], dim=-1),
+    ], dim=0)
+    nrm = torch.zeros_like(pts)
+    nrm[..., 1] = 1.0
+    msk = torch.ones((2, 20, 20), dtype=torch.bool)
+    probs = torch.zeros((2, 20, 20), dtype=torch.float32)
+    probs[0] = 0.80
+    probs[1] = 0.00
+    sheets = PeeledSheets(points=pts, normals=nrm, masks=msk)
+    offs = (-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0)
+
+    v_t4, c_t4 = splat_sheets_to_crop(
+        probs, sheets, side=32, slab_offsets=offs, voronoi_sigma=0.60, outer_tap_amp=0.40
+    )
+    # Inner ±3 tap (y=7) keeps full 0.80 amplitude; outer ±4 tap (y=6) is softly tapered to 0.40 * 0.80 = 0.32
+    assert float(v_t4[16, 7, 16].item()) == pytest.approx(0.80, abs=1e-3)
+    assert float(v_t4[16, 6, 16].item()) == pytest.approx(0.32, abs=1e-3)
+    assert bool(c_t4[16, 6, 16].item()) is True
+    # Neighboring wrap at y=16 (6 vox away) stays clean (<0.005) — zero wrap merging!
+    assert float(v_t4[16, 16, 16].item()) < 0.005
+    assert float(v_t4[16, 14, 16].item()) < 0.005

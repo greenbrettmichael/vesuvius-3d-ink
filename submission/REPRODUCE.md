@@ -1,13 +1,13 @@
 # Vesuvius Challenge 3D Ink Detection Prize — Reproducible Submission Bundle
 
-Generated: `2026-12-20T01:59:20.596427+00:00`  
-Git Commit: `428c240e7c0616bf948c8a600fadcda1b5ae096e` (dirty=`True`)
+Generated: `2026-12-20T16:52:44.427220+00:00`  
+Git Commit: `a16e45432343e7bc66635d1702b7e58518d3584c` (dirty=`True`)
 
 ## Compliance Summary
 - **Strict Zero-Mesh / Zero-Segmentation / Zero-Umbilicus Inference:** `True`
 - **Single-Crop Field of View:** `<= 256^3` voxels (`<= 2.40 mm` at `9.362 um`, strictly `<= 2.50 mm` at all resolutions)
 - **Identical Weights Across All Scrolls:** `True`
-- **Training Manifest Audit:** `8757` logged crops across `18` manifests, **`0` reserved top-1/3 GP violations**
+- **Training Manifest Audit:** `8975` logged crops across `20` manifests, **`0` reserved top-1/3 GP violations**
 - **Verified Production OME-Zarr Volumes:** `15` stores audited (`OME-NGFF v0.4`, `uint8`, `<= 2.5 mm` crop provenance)
 
 ## Checkpoints & SHA-256 Digests
@@ -44,7 +44,7 @@ PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run python scripts/predict_v
   --z-start 12688 --z-end 19032
 ```
 
-*(By default, `scripts/predict_volume.py` uses local v2.6 checkpoints under `runs/phase20_release_v2/` and `runs/phase26_release_v2p6/` if present, and otherwise automatically downloads `wsm_signed_fiber_head_v3.pt`, `argus_peel_v7_p4phys.pth`, and `reader_v3_peel_v7_p4phys.pth` from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel` along with the upstream cleared `domenicor046/reader-v4` and `scrollprize/winding_surface_model_v2` backbones, running 3-way geometric fusion (`[0.50, 0.30, 0.20]`) with `+0.75` vox recto reading, automatic fiber-axis alignment, and Voronoi competing `[-3, -2, -1, 0, +1, +2, +3]` vox (`voronoi_sigma=0.60`) 3D splatting.)*
+*(By default, `scripts/predict_volume.py` uses local v2.6/v2.7 checkpoints under `runs/phase20_release_v2/` and `runs/phase26_release_v2p6/` if present, and otherwise automatically downloads `wsm_signed_fiber_head_v3.pt`, `argus_peel_v7_p4phys.pth`, and `reader_v3_peel_v7_p4phys.pth` from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel` along with the upstream cleared `domenicor046/reader-v4` and `scrollprize/winding_surface_model_v2` backbones, running harmonic interior sheet hole-bridging (`closing_r=12`, `max_dist=18 px`), 3-way geometric fusion (`[0.50, 0.30, 0.20]`) with `+0.75` vox recto reading, automatic fiber-axis alignment, and tapered Voronoi competing `[-4..+4]` vox (`voronoi_sigma=0.60`, `outer_tap_amp=0.40`) 3D splatting.)*
 
 See also:
 - `submission/WRITEUP.md` — Concise method write-up & recommended 3-voxel recto rendering slab thickness.
