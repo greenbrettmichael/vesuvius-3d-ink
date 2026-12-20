@@ -86,6 +86,10 @@ A forensic peel-geometry audit across all 22 GT DEV crops revealed that `WSM-v2`
 
 ![Phase 26.1 v2.7 Blind Lockbox, DEV, and Legacy 7-Seg Benchmark](submission/figures/v2p7_lockbox_bridge_benchmark.png)
 
+![Phase 26.1 v2.7 Held-Out Human-GT Surface Showcase](submission/figures/v2p7_human_gt_showcase.png)
+
+![Phase 26.1 v2.7 Five-Scroll Zero-Mesh GP Showcase](submission/figures/v2p7_multiscroll_gp_showcase.png)
+
 ![Phase 26.1 v2.7 3D Cross-Section Air-Gap & Hole-Bridging QA](submission/figures/v2p7_bridge_cross_section.png)
 
 ### Phase 26 v2.6 Release (`PHercParis4` `2.4 → 9 µm` Physics Curriculum + Voronoi Competing `±3` Splat: `+3.18%` Blind Lockbox ROC / `+2.58%` PR, `10/12` Wins on Both, `-29%` Blank FP, & New `0.8659 / 0.8923` Legacy 7-Seg Record)
