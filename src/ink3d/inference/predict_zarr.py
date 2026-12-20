@@ -349,7 +349,8 @@ def build_incrop_predictor(
     surface_tile_size: int = 192,
     surface_stride: int = 64,
     atlas_slab_offsets: Sequence[float] = (-0.5, 0.5, 1.5),
-    wsm_slab_offsets: Sequence[float] = (-2.0, -1.0, 0.0, 1.0, 2.0),
+    wsm_slab_offsets: Sequence[float] = (-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0),
+    wsm_voronoi_sigma: float | None = 0.60,
     slab_offsets: Sequence[float] = (-1.0, 0.0, 1.0),
     dual_dino_weight: float = 0.55,
     vol_stats: tuple[float, float] | None = None,
@@ -417,6 +418,7 @@ def build_incrop_predictor(
         slab_offsets=slab_offsets,
         atlas_slab_offsets=atlas_slab_offsets,
         wsm_slab_offsets=wsm_slab_offsets,
+        wsm_voronoi_sigma=wsm_voronoi_sigma,
     )
 
 
@@ -562,8 +564,11 @@ def smoke_zarr(
 
 DEFAULT_HF_WEIGHTS_REPO = "brettmichaelgreen/vesuvius-3d-ink-wsm-peel"
 HF_WEIGHTS_FILENAME_MAP: dict[str, str] = {
-    # v2.5 default checkpoints (unmodified PU reader-v4 + 116-keV-balanced chirality-preserving SDHN argus-v3 & reader-v3)
+    # v2.6 default checkpoints (unmodified PU reader-v4 + PHercParis4 2.4->9um physics-curriculum & 116-keV-balanced SDHN)
     "wsm_signed_fiber_head_v3.pt": "wsm_signed_fiber_head_v3.pt",
+    "argus_peel_v7_p4phys.pth": "argus_peel_v7_p4phys.pth",
+    "reader_v3_peel_v7_p4phys.pth": "reader_v3_peel_v7_p4phys.pth",
+    # v2.5 backward-compatible checkpoints
     "argus_peel_v6_116bal.pth": "argus_peel_v6_116bal.pth",
     "reader_v3_peel_v6_116bal.pth": "reader_v3_peel_v6_116bal.pth",
     # v2.4 backward-compatible checkpoints
@@ -628,8 +633,8 @@ def run(
     readers: list[str] = typer.Option(
         [
             "reader-v4",
-            "runs/phase25_release_v2p5/argus_peel_v6_116bal.pth",
-            "runs/phase25_release_v2p5/reader_v3_peel_v6_116bal.pth",
+            "runs/phase26_release_v2p6/argus_peel_v7_p4phys.pth",
+            "runs/phase26_release_v2p6/reader_v3_peel_v7_p4phys.pth",
         ],
         help="Cleared or fine-tuned 2.5D peel readers.",
     ),
@@ -1063,8 +1068,8 @@ def volume(
     readers: list[str] = typer.Option(
         [
             "reader-v4",
-            "runs/phase25_release_v2p5/argus_peel_v6_116bal.pth",
-            "runs/phase25_release_v2p5/reader_v3_peel_v6_116bal.pth",
+            "runs/phase26_release_v2p6/argus_peel_v7_p4phys.pth",
+            "runs/phase26_release_v2p6/reader_v3_peel_v7_p4phys.pth",
         ],
         help="Cleared or fine-tuned 2.5D peel readers.",
     ),

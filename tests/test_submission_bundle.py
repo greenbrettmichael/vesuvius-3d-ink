@@ -167,6 +167,8 @@ def test_v2_hf_weights_map_and_hardened_verso_flip_defaults():
     assert DEFAULT_HF_WEIGHTS_REPO == "brettmichaelgreen/vesuvius-3d-ink-wsm-peel"
     for fname in (
         "wsm_signed_fiber_head_v3.pt",
+        "argus_peel_v7_p4phys.pth",
+        "reader_v3_peel_v7_p4phys.pth",
         "argus_peel_v6_116bal.pth",
         "reader_v3_peel_v6_116bal.pth",
         "argus_peel_v5_sdhn_soup.pth",
@@ -194,13 +196,15 @@ def test_v2_hf_weights_map_and_hardened_verso_flip_defaults():
     assert sig.parameters["reader_fusion_mode"].default == "geom"
 
     sig_p = inspect.signature(InCropSheetPeelPredictor.__init__)
-    assert tuple(sig_p.parameters["wsm_slab_offsets"].default) == (-2.0, -1.0, 0.0, 1.0, 2.0)
+    assert tuple(sig_p.parameters["wsm_slab_offsets"].default) == (-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0)
+    assert sig_p.parameters["wsm_voronoi_sigma"].default == pytest.approx(0.60)
     assert sig_p.parameters["reader_fusion_mode"].default == "geom"
     assert sig_p.parameters["read_depth_shift"].default == pytest.approx(0.75)
     assert sig_p.parameters["enable_fiber_align"].default is True
 
     sig_b = inspect.signature(build_incrop_predictor)
-    assert tuple(sig_b.parameters["wsm_slab_offsets"].default) == (-2.0, -1.0, 0.0, 1.0, 2.0)
+    assert tuple(sig_b.parameters["wsm_slab_offsets"].default) == (-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0)
+    assert sig_b.parameters["wsm_voronoi_sigma"].default == pytest.approx(0.60)
     assert sig_b.parameters["reader_fusion_mode"].default == "geom"
     assert sig_b.parameters["read_depth_shift"].default == pytest.approx(0.75)
     assert sig_b.parameters["enable_fiber_align"].default is True
@@ -246,3 +250,36 @@ def test_v2_hf_weights_map_and_hardened_verso_flip_defaults():
         enable_directional_gate=False, reader_fusion_mode="geom", sheet_smooth_sigma=0.0, tile_hw=16,
     )
     assert float(p_geom.mean().item()) == pytest.approx(0.4, abs=1e-3)
+
+
+def test_voronoi_competing_splat_prevents_wrap_merging_and_reaches_pm3():
+    import torch
+    from ink3d.inference.incrop_sheet_peel import PeeledSheets, splat_sheets_to_crop
+
+    # Two parallel sheets 5 voxels apart: sheet 0 at y=10 (ink=0.9), sheet 1 at y=15 (ink=0.0)
+    zz, xx = torch.meshgrid(torch.arange(6, 26, dtype=torch.float32), torch.arange(6, 26, dtype=torch.float32), indexing="ij")
+    pts = torch.stack([
+        torch.stack([zz, torch.full_like(zz, 10.0), xx], dim=-1),
+        torch.stack([zz, torch.full_like(zz, 15.0), xx], dim=-1),
+    ], dim=0)
+    nrm = torch.zeros_like(pts)
+    nrm[..., 1] = 1.0
+    msk = torch.ones((2, 20, 20), dtype=torch.bool)
+    probs = torch.zeros((2, 20, 20), dtype=torch.float32)
+    probs[0] = 0.90
+    probs[1] = 0.00
+    sheets = PeeledSheets(points=pts, normals=nrm, masks=msk)
+    offs = (-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0)
+
+    v_std, _ = splat_sheets_to_crop(probs, sheets, side=32, slab_offsets=offs, voronoi_sigma=None)
+    v_vor, c_vor = splat_sheets_to_crop(probs, sheets, side=32, slab_offsets=offs, voronoi_sigma=0.60)
+
+    # Outer tap d=-3 (y=7) of isolated sheet 0 MUST be recovered (not clipped by wt_eps!)
+    assert float(v_vor[16, 7, 16].item()) == pytest.approx(0.90, abs=1e-3)
+    assert bool(c_vor[16, 7, 16].item()) is True
+    # At sheet 1's exact surface (y=15, 5 vox from sheet 0), Voronoi strongly prefers sheet 1 (0.0) over sheet 0!
+    assert float(v_vor[16, 15, 16].item()) < 0.01
+    # At y=13 (distance 3 from sheet 0 vs distance 2 from sheet 1), Voronoi suppresses wrap bleed >10x vs standard Gaussian splat
+    assert float(v_vor[16, 13, 16].item()) < 0.005
+    assert float(v_std[16, 13, 16].item()) > 0.08
+    assert float(v_vor[16, 13, 16].item()) < 0.10 * float(v_std[16, 13, 16].item())

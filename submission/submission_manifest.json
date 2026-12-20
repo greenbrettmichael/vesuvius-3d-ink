@@ -1,8 +1,8 @@
 {
   "schema_version": "vesuvius-3d-ink-submission-v2",
-  "generated_at_utc": "2026-12-19T21:08:35.679157+00:00",
+  "generated_at_utc": "2026-12-20T01:59:20.596427+00:00",
   "git": {
-    "commit": "4a665d4d1166166976f1210f54f1d961d58e3567",
+    "commit": "428c240e7c0616bf948c8a600fadcda1b5ae096e",
     "dirty": true
   },
   "public_links": {
@@ -26,12 +26,15 @@
     "reader_fusion_mode": "geom",
     "read_depth_shift": 0.75,
     "wsm_slab_offsets": [
+      -3.0,
       -2.0,
       -1.0,
       0.0,
       1.0,
-      2.0
+      2.0,
+      3.0
     ],
+    "wsm_voronoi_sigma": 0.6,
     "rot180_tta": "mean",
     "reader_weights": [
       0.5,
@@ -67,27 +70,27 @@
       },
       {
         "kind": "local_checkpoint",
-        "path": "runs/phase25_release_v2p5/argus_peel_v6_116bal.pth",
-        "size_bytes": 138382565,
-        "sha256": "e718f05a4a7bafc92374d35aacab3318ed2c755421d2fd7bfad567811244ca47",
+        "path": "runs/phase26_release_v2p6/argus_peel_v7_p4phys.pth",
+        "size_bytes": 138382757,
+        "sha256": "94a26033f95154a4dd0b7a61e6b4fd6719465f37a90390305d133f3d388233ff",
         "compliance_base_repo": "ruiconte/argus-v3",
         "pu_floor": 0.0,
-        "description": "v2.5 116-keV-balanced chirality-preserving SDHN argus-v3 reader (base ruiconte/argus-v3, ep3)"
+        "description": "v2.6 PHercParis4 2.4->9um physics-curriculum + 116-keV-balanced SDHN argus-v3 reader (base ruiconte/argus-v3, ep3)"
       },
       {
         "kind": "local_checkpoint",
-        "path": "runs/phase25_release_v2p5/reader_v3_peel_v6_116bal.pth",
-        "size_bytes": 138383709,
-        "sha256": "b06c8b9a7e53293f51674a083c3ff90190c0270dd57c0ae3e21af4c41bcb9446",
+        "path": "runs/phase26_release_v2p6/reader_v3_peel_v7_p4phys.pth",
+        "size_bytes": 138383901,
+        "sha256": "83f7ce493de8b290207bc2d5cc26c301910234dae1aaa58a729c159badc0ed70",
         "compliance_base_repo": "domenicor046/reader-v3",
         "pu_floor": 0.0,
-        "description": "v2.5 116-keV-balanced chirality-preserving SDHN reader-v3 reader (base domenicor046/reader-v3, ep3)"
+        "description": "v2.6 PHercParis4 2.4->9um physics-curriculum + 116-keV-balanced SDHN reader-v3 reader (base domenicor046/reader-v3, ep3)"
       }
     ]
   },
   "training_compliance_audit": {
-    "manifest_files": 17,
-    "total_logged_crops": 8657,
+    "manifest_files": 18,
+    "total_logged_crops": 8757,
     "reserved_violations": 0
   },
   "verified_ome_zarr_outputs": [

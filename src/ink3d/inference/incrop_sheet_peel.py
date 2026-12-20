@@ -940,8 +940,14 @@ def splat_sheets_to_crop(
     side: int,
     *,
     slab_offsets: Sequence[float] = (-1.0, 0.0, 1.0),
+    voronoi_sigma: float | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Trilinearly splat sheet ink onto a razor-thin `(side, side, side)` recto band.
+
+    When `voronoi_sigma` is provided (e.g. `0.60` for symmetric `±3` WSM-v2 splatting),
+    uses sharp Voronoi distance competition (`exp(-0.5 * ((d - mid) / voronoi_sigma)^2)`)
+    so the closest wrap dominates `>99%` where adjacent wraps crowd while outer taps cleanly
+    cover `±2.5..3.0 vox` WSM-v2 wrinkle offsets with zero wrap merging.
 
     Returns `(prob_vol, cov_weight)` where `cov_weight > 0` marks voxels covered by a peeled sheet.
     """
@@ -959,10 +965,13 @@ def splat_sheets_to_crop(
     stride = torch.tensor([side * side, side, 1], device=device, dtype=torch.long)
     offs_arr = np.asarray(slab_offsets, dtype=np.float32)
     mid_depth = float(np.median(offs_arr))
-    use_gauss = len(slab_offsets) >= 4
+    use_voronoi = voronoi_sigma is not None and float(voronoi_sigma) > 0.0
+    use_gauss = (not use_voronoi) and (len(slab_offsets) >= 4)
+    wt_eps = 1e-10 if use_voronoi else 1e-5
     for depth in slab_offsets:
-        # Smooth Gaussian depth kernel for >=4 taps eliminates voxel contour rings & swiss-cheese holes
-        if use_gauss:
+        if use_voronoi:
+            d_wt = math.exp(-0.5 * ((float(depth) - mid_depth) / float(voronoi_sigma)) ** 2)
+        elif use_gauss:
             d_wt = math.exp(-0.5 * ((float(depth) - mid_depth) / 1.10) ** 2)
         else:
             d_wt = 1.0 if abs(float(depth) - mid_depth) < 1e-4 else 0.65
@@ -988,7 +997,7 @@ def splat_sheets_to_crop(
 
     val_3d = value.view(side, side, side)
     wt_3d = weight.view(side, side, side)
-    prob_3d = torch.where(wt_3d > 1e-5, val_3d / wt_3d.clamp(min=1e-5), torch.zeros_like(val_3d))
+    prob_3d = torch.where(wt_3d > wt_eps, val_3d / wt_3d.clamp(min=wt_eps), torch.zeros_like(val_3d))
     return prob_3d, wt_3d
 
 
@@ -1377,7 +1386,8 @@ class InCropSheetPeelPredictor:
         sheet_smooth_sigma: float = 1.0,
         slab_offsets: Sequence[float] = (-1.0, 0.0, 1.0),
         atlas_slab_offsets: Sequence[float] = (-0.5, 0.5, 1.5),
-        wsm_slab_offsets: Sequence[float] = (-2.0, -1.0, 0.0, 1.0, 2.0),
+        wsm_slab_offsets: Sequence[float] = (-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0),
+        wsm_voronoi_sigma: float | None = 0.60,
     ) -> None:
         self.surface_model = surface_model
         self.atlas_surface_model = atlas_surface_model
@@ -1421,6 +1431,7 @@ class InCropSheetPeelPredictor:
         self.slab_offsets = tuple(slab_offsets)
         self.atlas_slab_offsets = tuple(atlas_slab_offsets)
         self.wsm_slab_offsets = tuple(wsm_slab_offsets)
+        self.wsm_voronoi_sigma = float(wsm_voronoi_sigma) if wsm_voronoi_sigma is not None else None
         self._crop_counter = 0
 
     @torch.inference_mode()
@@ -1435,6 +1446,7 @@ class InCropSheetPeelPredictor:
         *,
         phase: torch.Tensor | None = None,
         fiber_field: torch.Tensor | None = None,
+        voronoi_sigma: float | None = None,
     ) -> tuple[torch.Tensor | None, torch.Tensor | None, int]:
         sheets = peel_sheets_subvoxel(
             band,
@@ -1473,7 +1485,9 @@ class InCropSheetPeelPredictor:
             sheet_smooth_sigma=self.sheet_smooth_sigma,
             batch_size=r_bs,
         )
-        peel_vol, cov_wt = splat_sheets_to_crop(sheet_probs, sheets, side, slab_offsets=slab_offsets)
+        peel_vol, cov_wt = splat_sheets_to_crop(
+            sheet_probs, sheets, side, slab_offsets=slab_offsets, voronoi_sigma=voronoi_sigma
+        )
         return peel_vol, cov_wt, int(sheets.points.shape[0])
 
     @torch.inference_mode()
@@ -1529,7 +1543,15 @@ class InCropSheetPeelPredictor:
             t_surf = _time.perf_counter() - t0
             t1 = _time.perf_counter()
             peel_vol, cov_wt, n_sheets = self._peel_read_splat(
-                band, normal, ct_t, ct_read, side, self.wsm_slab_offsets, phase=phase, fiber_field=learned_fiber
+                band,
+                normal,
+                ct_t,
+                ct_read,
+                side,
+                self.wsm_slab_offsets,
+                phase=phase,
+                fiber_field=learned_fiber,
+                voronoi_sigma=self.wsm_voronoi_sigma,
             )
             t_peel_read = _time.perf_counter() - t1
             mode_note = f"wsm_v2{'+sf' if self.wsm_signed_head is not None else ''}:{n_sheets}sh"
@@ -1558,7 +1580,15 @@ class InCropSheetPeelPredictor:
             t1 = _time.perf_counter()
             vol_d, cov_d, n_d = self._peel_read_splat(band_d, normal_d, ct_t, ct_read, side, self.slab_offsets)
             vol_w, cov_w, n_w = self._peel_read_splat(
-                band_w, normal_w, ct_t, ct_read, side, self.wsm_slab_offsets, phase=phase_w, fiber_field=learned_fiber
+                band_w,
+                normal_w,
+                ct_t,
+                ct_read,
+                side,
+                self.wsm_slab_offsets,
+                phase=phase_w,
+                fiber_field=learned_fiber,
+                voronoi_sigma=self.wsm_voronoi_sigma,
             )
             t_peel_read = _time.perf_counter() - t1
             mode_note = f"dual_wsm:dino={n_d}sh+wsm={n_w}sh"
