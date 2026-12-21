@@ -204,9 +204,10 @@ def build_bundle(
             "enable_verso_flip_recovery": True,
             "reader_fusion_mode": "geom",
             "read_depth_shift": 0.75,
-            "wsm_slab_offsets": [-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0],
+            "wsm_slab_offsets": [-5.0, -4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0],
             "wsm_voronoi_sigma": 0.60,
             "wsm_outer_tap_amp": 0.40,
+            "wsm_far_tap_amp": 0.20,
             "bridge_closing_r": 12,
             "bridge_max_dist": 18.0,
             "rot180_tta": rot180_tta,
@@ -270,7 +271,7 @@ PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run python scripts/predict_v
   --z-start 12688 --z-end 19032
 ```
 
-*(By default, `scripts/predict_volume.py` uses local v2.6/v2.7 checkpoints under `runs/phase20_release_v2/` and `runs/phase26_release_v2p6/` if present, and otherwise automatically downloads `wsm_signed_fiber_head_v3.pt`, `argus_peel_v7_p4phys.pth`, and `reader_v3_peel_v7_p4phys.pth` from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel` along with the upstream cleared `domenicor046/reader-v4` and `scrollprize/winding_surface_model_v2` backbones, running harmonic interior sheet hole-bridging (`closing_r=12`, `max_dist=18 px`), 3-way geometric fusion (`[0.50, 0.30, 0.20]`) with `+0.75` vox recto reading, automatic fiber-axis alignment, and tapered Voronoi competing `[-4..+4]` vox (`voronoi_sigma=0.60`, `outer_tap_amp=0.40`) 3D splatting.)*
+*(By default, `scripts/predict_volume.py` uses local v2.6/v2.7/v2.8 checkpoints under `runs/phase20_release_v2/` and `runs/phase26_release_v2p6/` if present, and otherwise automatically downloads `wsm_signed_fiber_head_v3.pt`, `argus_peel_v7_p4phys.pth`, and `reader_v3_peel_v7_p4phys.pth` from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel` along with the upstream cleared `domenicor046/reader-v4` and `scrollprize/winding_surface_model_v2` backbones, running harmonic interior sheet hole-bridging (`closing_r=12`, `max_dist=18 px`), 3-way geometric fusion (`[0.50, 0.30, 0.20]`) with `+0.75` vox recto reading, automatic fiber-axis alignment, and symmetric two-tier tapered Voronoi competing `[-5..+5]` vox (`voronoi_sigma=0.60`, `outer_tap_amp=0.40`, `far_tap_amp=0.20`) 3D splatting.)*
 
 See also:
 - `submission/WRITEUP.md` — Concise method write-up & recommended 3-voxel recto rendering slab thickness.

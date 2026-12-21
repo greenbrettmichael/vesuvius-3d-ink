@@ -1,8 +1,8 @@
 {
   "schema_version": "vesuvius-3d-ink-submission-v2",
-  "generated_at_utc": "2026-12-20T16:52:44.427220+00:00",
+  "generated_at_utc": "2026-12-21T20:26:24.564572+00:00",
   "git": {
-    "commit": "a16e45432343e7bc66635d1702b7e58518d3584c",
+    "commit": "ca33dc3fd522e8ec2d1ff7c9c3c3fc3077fccb82",
     "dirty": true
   },
   "public_links": {
@@ -26,6 +26,7 @@
     "reader_fusion_mode": "geom",
     "read_depth_shift": 0.75,
     "wsm_slab_offsets": [
+      -5.0,
       -4.0,
       -3.0,
       -2.0,
@@ -34,10 +35,12 @@
       1.0,
       2.0,
       3.0,
-      4.0
+      4.0,
+      5.0
     ],
     "wsm_voronoi_sigma": 0.6,
     "wsm_outer_tap_amp": 0.4,
+    "wsm_far_tap_amp": 0.2,
     "bridge_closing_r": 12,
     "bridge_max_dist": 18.0,
     "rot180_tta": "mean",

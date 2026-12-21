@@ -1020,15 +1020,19 @@ def splat_sheets_to_crop(
     voronoi_sigma: float | None = None,
     outer_tap_amp: float = 1.0,
     outer_tap_min_abs_d: float = 3.5,
+    far_tap_amp: float | None = None,
+    far_tap_min_abs_d: float = 4.5,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Trilinearly splat sheet ink onto a razor-thin `(side, side, side)` recto band.
 
-    When `voronoi_sigma` is provided (e.g. `0.60` for symmetric `±3` or tapered `±4` WSM-v2 splatting),
-    uses sharp Voronoi distance competition (`exp(-0.5 * ((d - mid) / voronoi_sigma)^2)`)
-    so the closest wrap dominates `>99%` where adjacent wraps crowd while outer taps cleanly
-    cover wrinkle/ink normal offsets with zero wrap merging. When `outer_tap_amp < 1.0` (e.g. `0.40`
-    for `|d| >= 3.5`), outer `±4` taps are softly tapered so high-confidence `>0.35` ink remains
-    razor-thin while still recovering local `±4` voxel offsets.
+    When `voronoi_sigma` is provided (e.g. `0.60` for symmetric `±3`, tapered `±4`, or two-tier
+    tapered `±5` WSM-v2 splatting), uses sharp Voronoi distance competition
+    (`exp(-0.5 * ((d - mid) / voronoi_sigma)^2)`) so the closest wrap dominates `>99%` where
+    adjacent wraps crowd while outer taps cleanly cover wrinkle/ink normal offsets with zero wrap
+    merging. When `outer_tap_amp < 1.0` (e.g. `0.40` for `|d| >= 3.5`) and optionally
+    `far_tap_amp < outer_tap_amp` (e.g. `0.20` for `|d| >= 4.5`), outer `±4`/`±5` taps are softly
+    tapered so high-confidence `>0.35` ink remains razor-thin (and `±5` taps cannot create any
+    `>0.35` false positives) while still recovering local `±4..5` voxel wrinkle offsets.
 
     Returns `(prob_vol, cov_weight)` where `cov_weight > 0` marks voxels covered by a peeled sheet.
     """
@@ -1057,7 +1061,12 @@ def splat_sheets_to_crop(
             d_wt = math.exp(-0.5 * (rel_d / 1.10) ** 2)
         else:
             d_wt = 1.0 if rel_d < 1e-4 else 0.65
-        amp = float(outer_tap_amp) if rel_d >= float(outer_tap_min_abs_d) else 1.0
+        if far_tap_amp is not None and rel_d >= float(far_tap_min_abs_d):
+            amp = float(far_tap_amp)
+        elif rel_d >= float(outer_tap_min_abs_d):
+            amp = float(outer_tap_amp)
+        else:
+            amp = 1.0
         q = p + float(depth) * n
         low = q.floor()
         frac = q - low
@@ -1469,9 +1478,10 @@ class InCropSheetPeelPredictor:
         sheet_smooth_sigma: float = 1.0,
         slab_offsets: Sequence[float] = (-1.0, 0.0, 1.0),
         atlas_slab_offsets: Sequence[float] = (-0.5, 0.5, 1.5),
-        wsm_slab_offsets: Sequence[float] = (-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0),
+        wsm_slab_offsets: Sequence[float] = (-5.0, -4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0),
         wsm_voronoi_sigma: float | None = 0.60,
         wsm_outer_tap_amp: float = 0.40,
+        wsm_far_tap_amp: float | None = 0.20,
         bridge_closing_r: int = 12,
         bridge_max_dist: float = 18.0,
     ) -> None:
@@ -1519,6 +1529,7 @@ class InCropSheetPeelPredictor:
         self.wsm_slab_offsets = tuple(wsm_slab_offsets)
         self.wsm_voronoi_sigma = float(wsm_voronoi_sigma) if wsm_voronoi_sigma is not None else None
         self.wsm_outer_tap_amp = float(wsm_outer_tap_amp)
+        self.wsm_far_tap_amp = float(wsm_far_tap_amp) if wsm_far_tap_amp is not None else None
         self.bridge_closing_r = int(bridge_closing_r)
         self.bridge_max_dist = float(bridge_max_dist)
         self._crop_counter = 0
@@ -1537,6 +1548,7 @@ class InCropSheetPeelPredictor:
         fiber_field: torch.Tensor | None = None,
         voronoi_sigma: float | None = None,
         outer_tap_amp: float = 1.0,
+        far_tap_amp: float | None = None,
     ) -> tuple[torch.Tensor | None, torch.Tensor | None, int]:
         sheets = peel_sheets_subvoxel(
             band,
@@ -1589,6 +1601,7 @@ class InCropSheetPeelPredictor:
             slab_offsets=slab_offsets,
             voronoi_sigma=voronoi_sigma,
             outer_tap_amp=outer_tap_amp,
+            far_tap_amp=far_tap_amp,
         )
         return peel_vol, cov_wt, int(sheets.points.shape[0])
 
@@ -1655,6 +1668,7 @@ class InCropSheetPeelPredictor:
                 fiber_field=learned_fiber,
                 voronoi_sigma=self.wsm_voronoi_sigma,
                 outer_tap_amp=self.wsm_outer_tap_amp,
+                far_tap_amp=self.wsm_far_tap_amp,
             )
             t_peel_read = _time.perf_counter() - t1
             mode_note = f"wsm_v2{'+sf' if self.wsm_signed_head is not None else ''}:{n_sheets}sh"
@@ -1693,6 +1707,7 @@ class InCropSheetPeelPredictor:
                 fiber_field=learned_fiber,
                 voronoi_sigma=self.wsm_voronoi_sigma,
                 outer_tap_amp=self.wsm_outer_tap_amp,
+                far_tap_amp=self.wsm_far_tap_amp,
             )
             t_peel_read = _time.perf_counter() - t1
             mode_note = f"dual_wsm:dino={n_d}sh+wsm={n_w}sh"

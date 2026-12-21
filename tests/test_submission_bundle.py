@@ -196,9 +196,10 @@ def test_v2_hf_weights_map_and_hardened_verso_flip_defaults():
     assert sig.parameters["reader_fusion_mode"].default == "geom"
 
     sig_p = inspect.signature(InCropSheetPeelPredictor.__init__)
-    assert tuple(sig_p.parameters["wsm_slab_offsets"].default) == (-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0)
+    assert tuple(sig_p.parameters["wsm_slab_offsets"].default) == (-5.0, -4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0)
     assert sig_p.parameters["wsm_voronoi_sigma"].default == pytest.approx(0.60)
     assert sig_p.parameters["wsm_outer_tap_amp"].default == pytest.approx(0.40)
+    assert sig_p.parameters["wsm_far_tap_amp"].default == pytest.approx(0.20)
     assert sig_p.parameters["bridge_closing_r"].default == 12
     assert sig_p.parameters["bridge_max_dist"].default == pytest.approx(18.0)
     assert sig_p.parameters["reader_fusion_mode"].default == "geom"
@@ -206,9 +207,10 @@ def test_v2_hf_weights_map_and_hardened_verso_flip_defaults():
     assert sig_p.parameters["enable_fiber_align"].default is True
 
     sig_b = inspect.signature(build_incrop_predictor)
-    assert tuple(sig_b.parameters["wsm_slab_offsets"].default) == (-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0)
+    assert tuple(sig_b.parameters["wsm_slab_offsets"].default) == (-5.0, -4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0)
     assert sig_b.parameters["wsm_voronoi_sigma"].default == pytest.approx(0.60)
     assert sig_b.parameters["wsm_outer_tap_amp"].default == pytest.approx(0.40)
+    assert sig_b.parameters["wsm_far_tap_amp"].default == pytest.approx(0.20)
     assert sig_b.parameters["bridge_closing_r"].default == 12
     assert sig_b.parameters["bridge_max_dist"].default == pytest.approx(18.0)
     assert sig_b.parameters["reader_fusion_mode"].default == "geom"
@@ -353,3 +355,46 @@ def test_tapered_voronoi_pm4_prevents_wrap_merging_and_tapers_outer_tap():
     # Neighboring wrap at y=16 (6 vox away) stays clean (<0.005) — zero wrap merging!
     assert float(v_t4[16, 16, 16].item()) < 0.005
     assert float(v_t4[16, 14, 16].item()) < 0.005
+
+
+def test_two_tier_voronoi_pm5_prevents_wrap_merging_and_caps_far_tap():
+    import torch
+    from ink3d.inference.incrop_sheet_peel import PeeledSheets, splat_sheets_to_crop
+
+    zz, xx = torch.meshgrid(
+        torch.arange(6, 26, dtype=torch.float32),
+        torch.arange(6, 26, dtype=torch.float32),
+        indexing="ij",
+    )
+    # Sheet 0 at y=10 (ink=1.0), Sheet 1 at y=16 (ink=0.0)
+    pts = torch.stack([
+        torch.stack([zz, torch.full_like(zz, 10.0), xx], dim=-1),
+        torch.stack([zz, torch.full_like(zz, 16.0), xx], dim=-1),
+    ], dim=0)
+    nrm = torch.zeros_like(pts)
+    nrm[..., 1] = 1.0
+    msk = torch.ones((2, 20, 20), dtype=torch.bool)
+    probs = torch.zeros((2, 20, 20), dtype=torch.float32)
+    probs[0] = 1.00
+    probs[1] = 0.00
+    sheets = PeeledSheets(points=pts, normals=nrm, masks=msk)
+    offs4 = (-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0)
+    offs5 = (-5.0, -4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0)
+
+    v_t4, _ = splat_sheets_to_crop(
+        probs, sheets, side=32, slab_offsets=offs4, voronoi_sigma=0.60, outer_tap_amp=0.40
+    )
+    v_t5, c_t5 = splat_sheets_to_crop(
+        probs, sheets, side=32, slab_offsets=offs5, voronoi_sigma=0.60, outer_tap_amp=0.40, far_tap_amp=0.20
+    )
+    # Inner ±3 (y=7) keeps 1.00; ±4 (y=6) tapers to 0.40; ±5 (y=5) caps at 0.20 (<0.35 -> zero >0.35 FP possible!)
+    assert float(v_t5[16, 7, 16].item()) == pytest.approx(1.00, abs=1e-3)
+    assert float(v_t5[16, 6, 16].item()) == pytest.approx(0.40, abs=1e-3)
+    assert float(v_t5[16, 5, 16].item()) == pytest.approx(0.20, abs=1e-3)
+    assert bool(c_t5[16, 5, 16].item()) is True
+    # Neighboring wrap at y=16 (6 vox away) and y=15 (5 vox from sheet 0, 1 vox from sheet 1) stay <0.005!
+    assert float(v_t5[16, 16, 16].item()) < 0.005
+    assert float(v_t5[16, 15, 16].item()) < 0.005
+    assert float(v_t5[16, 14, 16].item()) < 0.005
+    # Extending ±4 -> ±5 with Voronoi competition must NOT alter existing |d| <= 4 values (max diff < 1e-4)
+    assert float((v_t5[16, 6:15, 16] - v_t4[16, 6:15, 16]).abs().max().item()) < 1e-4
