@@ -398,3 +398,54 @@ def test_two_tier_voronoi_pm5_prevents_wrap_merging_and_caps_far_tap():
     assert float(v_t5[16, 14, 16].item()) < 0.005
     # Extending ±4 -> ±5 with Voronoi competition must NOT alter existing |d| <= 4 values (max diff < 1e-4)
     assert float((v_t5[16, 6:15, 16] - v_t4[16, 6:15, 16]).abs().max().item()) < 1e-4
+
+
+def test_v281_gaussian_50pct_overlap_defaults(tmp_path: Path):
+    import inspect
+    from ink3d.inference.predict_zarr import (
+        make_gaussian_weight_3d,
+        run_tiled_inference_array,
+        stream_volume_inference_to_ome_zarr,
+    )
+
+    sig = inspect.signature(stream_volume_inference_to_ome_zarr)
+    assert sig.parameters["overlap"].default == 128
+    assert sig.parameters["blend_window"].default == "gaussian"
+
+    w = make_gaussian_weight_3d((64, 64, 64), sigma_frac=0.25, eps=1e-2)
+    assert w.shape == (64, 64, 64)
+    assert float(w.min()) > 0.0
+    # Interior center must strongly dominate corners (clean interior-128^3 weighting)
+    assert float(w[32, 32, 32] / w[0, 0, 0]) > 50.0
+    # Separable symmetry along all 3 axes
+    assert np.allclose(w, w[::-1, ::-1, ::-1], atol=1e-6)
+
+    # Bit-exact parity between in-memory and streaming 50%-overlap Gaussian blending
+    rng = np.random.default_rng(7)
+    vol = rng.integers(40, 220, size=(96, 96, 96), dtype=np.uint8)
+    in_z = tmp_path / "in_g50.ome.zarr"
+    write_ome_zarr_u8(in_z, vol, voxel_size_um=9.362)
+    arr, _ = open_input_zarr_array(in_z)
+
+    def _pred(crop: np.ndarray) -> np.ndarray:
+        return np.clip(crop.astype(np.float32) / 255.0, 0.0, 1.0)
+
+    ref = run_tiled_inference_array(
+        vol, _pred, voxel_size_um=9.362, crop_zyx=(64, 64, 64), overlap_zyx=(32, 32, 32), blend_window="gaussian"
+    )
+    ref_u8 = np.rint(np.clip(ref, 0.0, 1.0) * 255.0).astype(np.uint8)
+    out_z = tmp_path / "out_g50.ome.zarr"
+    prov = stream_volume_inference_to_ome_zarr(
+        input_arr=arr,
+        output_zarr=out_z,
+        predictor=_pred,
+        voxel_size_um=9.362,
+        crop_size=64,
+        overlap=32,
+        blend_window="gaussian",
+        min_nonzero_frac=0.0,
+    )
+    assert prov["blend_window"] == "gaussian"
+    assert prov["overlap_zyx"] == [32, 32, 32]
+    pred_u8, _ = read_ome_zarr_u8(out_z)
+    assert int(np.abs(pred_u8.astype(int) - ref_u8.astype(int)).max()) == 0

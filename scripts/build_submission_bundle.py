@@ -192,7 +192,9 @@ def build_bundle(
             "surface_mode": "wsm_v2",
             "crop_size_max_vox": 256,
             "crop_size_max_mm": 2.5,
-            "overlap_vox": 64,
+            "overlap_vox": 128,
+            "blend_window": "gaussian",
+            "blend_gaussian_sigma_frac": 0.25,
             "zero_mesh": True,
             "zero_segmentation": True,
             "zero_umbilicus": True,
@@ -271,7 +273,7 @@ PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run python scripts/predict_v
   --z-start 12688 --z-end 19032
 ```
 
-*(By default, `scripts/predict_volume.py` uses local v2.6/v2.7/v2.8 checkpoints under `runs/phase20_release_v2/` and `runs/phase26_release_v2p6/` if present, and otherwise automatically downloads `wsm_signed_fiber_head_v3.pt`, `argus_peel_v7_p4phys.pth`, and `reader_v3_peel_v7_p4phys.pth` from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel` along with the upstream cleared `domenicor046/reader-v4` and `scrollprize/winding_surface_model_v2` backbones, running harmonic interior sheet hole-bridging (`closing_r=12`, `max_dist=18 px`), 3-way geometric fusion (`[0.50, 0.30, 0.20]`) with `+0.75` vox recto reading, automatic fiber-axis alignment, and symmetric two-tier tapered Voronoi competing `[-5..+5]` vox (`voronoi_sigma=0.60`, `outer_tap_amp=0.40`, `far_tap_amp=0.20`) 3D splatting.)*
+*(By default, `scripts/predict_volume.py` uses local v2.6/v2.7/v2.8 checkpoints under `runs/phase20_release_v2/` and `runs/phase26_release_v2p6/` if present, and otherwise automatically downloads `wsm_signed_fiber_head_v3.pt`, `argus_peel_v7_p4phys.pth`, and `reader_v3_peel_v7_p4phys.pth` from `brettmichaelgreen/vesuvius-3d-ink-wsm-peel` along with the upstream cleared `domenicor046/reader-v4` and `scrollprize/winding_surface_model_v2` backbones, running harmonic interior sheet hole-bridging (`closing_r=12`, `max_dist=18 px`), 3-way geometric fusion (`[0.50, 0.30, 0.20]`) with `+0.75` vox recto reading, automatic fiber-axis alignment, symmetric two-tier tapered Voronoi competing `[-5..+5]` vox (`voronoi_sigma=0.60`, `outer_tap_amp=0.40`, `far_tap_amp=0.20`) 3D splatting, and standard 50% overlap (`overlap=128`) 3D Gaussian (`sigma=0.25`) crop blending.)*
 
 See also:
 - `submission/WRITEUP.md` — Concise method write-up & recommended 3-voxel recto rendering slab thickness.

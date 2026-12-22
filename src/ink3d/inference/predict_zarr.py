@@ -3,7 +3,7 @@
 Strictly enforces 3D Ink Detection Prize inference rules:
 - Input crop is <= 2.5 mm on every side (validated via ComplianceGuard).
 - Strictly independent per-crop forward pass (no meshes, no external context, no umbilicus).
-- Only simple overlap-weighted tile blending (3D Hann window) across adjacent crops.
+- Only simple overlap-weighted tile blending (50% overlap, 3D Gaussian window) across adjacent crops.
 - Writes OME-NGFF v0.4 Zarr v2 (`uint8`, `0..255`, scale + translation metadata) with
   atomic per-tile resume cache and compliance provenance sidecar.
 """
@@ -34,6 +34,35 @@ def make_hann_weight_3d(shape_zyx: tuple[int, int, int], eps: float = 1e-2) -> n
     wy = np.hanning(shape_zyx[1]).astype(np.float32) + eps
     wx = np.hanning(shape_zyx[2]).astype(np.float32) + eps
     return (wz[:, None, None] * wy[None, :, None] * wx[None, None, :]).astype(np.float32)
+
+
+def make_gaussian_weight_3d(
+    shape_zyx: tuple[int, int, int],
+    *,
+    sigma_frac: float = 0.25,
+    eps: float = 1e-2,
+) -> np.ndarray:
+    """Create a strictly positive separable 3D Gaussian blending window emphasizing the clean interior 128^3."""
+    axes = []
+    for n in shape_zyx:
+        if n <= 1:
+            axes.append(np.ones((1,), dtype=np.float32))
+            continue
+        coords = np.linspace(-0.5, 0.5, n, dtype=np.float32)
+        w1d = np.exp(-0.5 * (coords / float(sigma_frac)) ** 2).astype(np.float32) + float(eps)
+        axes.append(w1d)
+    return (axes[0][:, None, None] * axes[1][None, :, None] * axes[2][None, None, :]).astype(np.float32)
+
+
+def make_blend_weight_3d(
+    shape_zyx: tuple[int, int, int],
+    window: Literal["gaussian", "hann"] = "gaussian",
+) -> np.ndarray:
+    if window == "gaussian":
+        return make_gaussian_weight_3d(shape_zyx)
+    if window == "hann":
+        return make_hann_weight_3d(shape_zyx)
+    raise ValueError(f"Unsupported blend_window={window!r}; expected 'gaussian' or 'hann'")
 
 
 def compute_tile_starts(dim: int, crop: int, stride: int) -> list[int]:
@@ -95,7 +124,8 @@ def run_tiled_inference_array(
     *,
     voxel_size_um: float,
     crop_zyx: tuple[int, int, int] = (128, 128, 128),
-    overlap_zyx: tuple[int, int, int] = (32, 32, 32),
+    overlap_zyx: tuple[int, int, int] = (64, 64, 64),
+    blend_window: Literal["gaussian", "hann"] = "gaussian",
     resume_dir: Path | None = None,
 ) -> np.ndarray:
     """Run strictly compliant overlap-blended 3D tiled inference on an in-memory 3D array.
@@ -122,7 +152,7 @@ def run_tiled_inference_array(
     wz, wy, wx = work.shape
     acc = np.zeros((wz, wy, wx), dtype=np.float32)
     wsum = np.zeros((wz, wy, wx), dtype=np.float32)
-    weight = make_hann_weight_3d(crop_zyx)
+    weight = make_blend_weight_3d(crop_zyx, window=blend_window)
 
     z_starts = compute_tile_starts(wz, cz, sz)
     y_starts = compute_tile_starts(wy, cy, sy)
@@ -440,7 +470,8 @@ def run_tiled_inference_to_ome_zarr(
     output_zarr: Path,
     predictor: Callable[[np.ndarray], np.ndarray],
     crop_size: int = 256,
-    overlap: int = 96,
+    overlap: int = 128,
+    blend_window: Literal["gaussian", "hann"] = "gaussian",
     level: int = 0,
     cache_dir: Path = Path("data_cache/zarr_http"),
     resume_dir: Path | None = None,
@@ -497,6 +528,7 @@ def run_tiled_inference_to_ome_zarr(
         voxel_size_um=voxel_size_um,
         crop_zyx=(crop_size, crop_size, crop_size),
         overlap_zyx=(overlap, overlap, overlap),
+        blend_window=blend_window,
         resume_dir=resume_dir,
     )
     pred_roi = pred_exp[rel]
@@ -512,6 +544,7 @@ def run_tiled_inference_to_ome_zarr(
         "crop_zyx": [crop_size, crop_size, crop_size],
         "crop_max_side_mm": round(crop_spec.max_side_mm, 4),
         "overlap_zyx": [overlap, overlap, overlap],
+        "blend_window": blend_window,
         "allow_reserved": allow_reserved,
         "zero_mesh_zero_umbilicus": True,
         "io_seconds": round(t_io, 2),
@@ -657,7 +690,8 @@ def run(
     rot180_tta: str = typer.Option("mean", help="180-deg TTA mode: off, mean, rms, max."),
     dog_alpha: float = typer.Option(0.35, help="Pure-math 3D DoG sharpening blend."),
     crop_size: int = typer.Option(256, help="Cubic crop size in voxels (auto-capped to <= 2.5 mm)."),
-    overlap: int = typer.Option(64, help="Overlap between adjacent cubic crops in voxels."),
+    overlap: int = typer.Option(128, help="Overlap between adjacent cubic crops in voxels (128 = 50% standard 3D CT overlap)."),
+    blend_window: str = typer.Option("gaussian", help="3D tile blending window: gaussian (default, sigma=0.25) or hann."),
     allow_reserved: bool = typer.Option(False, help="Set true ONLY for final submission inference on reserved top-1/3 GP ranges."),
     cache_dir: Path = typer.Option(Path("data_cache/zarr_http"), help="Local HTTP Zarr chunk cache directory."),
     resume_dir: Path | None = typer.Option(None, help="Optional atomic per-tile resume directory."),
@@ -718,6 +752,7 @@ def run(
         predictor=predictor,
         crop_size=eff_crop,
         overlap=overlap,
+        blend_window=blend_window,  # type: ignore[arg-type]
         cache_dir=cache_dir,
         resume_dir=resume_dir,
         allow_reserved=allow_reserved,
@@ -839,7 +874,8 @@ def stream_volume_inference_to_ome_zarr(
     y_range: tuple[int, int] | None = None,
     x_range: tuple[int, int] | None = None,
     crop_size: int = 256,
-    overlap: int = 64,
+    overlap: int = 128,
+    blend_window: Literal["gaussian", "hann"] = "gaussian",
     min_nonzero_frac: float = 0.005,
     chunk_zyx: tuple[int, int, int] = (128, 128, 128),
     resume_dir: Path | None = None,
@@ -850,7 +886,7 @@ def stream_volume_inference_to_ome_zarr(
 
     Guarantees:
     - Strictly single-crop `<= 2.5 mm` forward pass (zero mesh, zero umbilicus, zero whole-volume stats).
-    - Bit-exact Hann overlap blending identical to `run_tiled_inference_array`.
+    - Bit-exact Gaussian (or Hann) overlap blending identical to `run_tiled_inference_array`.
     - Bounded RAM (`<= ~max_ram_ring_mb`, automatically using a compact `crop_size`-slice chunked Zarr
       ring buffer on disk for full-scroll cross-sections so even a `20,000 x 8,000 x 8,000` scroll runs
       in `< 1 GB` RAM!).
@@ -880,7 +916,7 @@ def stream_volume_inference_to_ome_zarr(
     x_starts = compute_tile_starts(Dx, cx, sx)
     total_tiles = len(z_starts) * len(y_starts) * len(x_starts)
 
-    hann = make_hann_weight_3d((cz, cy, cx))
+    hann = make_blend_weight_3d((cz, cy, cx), window=blend_window)
 
     # Prepare output OME-NGFF v0.4 Zarr v2 store up-front for streaming slice writes
     output_zarr = Path(output_zarr)
@@ -1038,6 +1074,7 @@ def stream_volume_inference_to_ome_zarr(
         "crop_zyx": [cz, cy, cx],
         "crop_max_side_mm": round(crop_spec.max_side_mm, 4),
         "overlap_zyx": [oz, oy, ox],
+        "blend_window": blend_window,
         "zero_mesh_zero_umbilicus": True,
         "strictly_incrop_zero_vol_stats": True,
         "preferred_render_slab_vox": [-1, 1],
@@ -1092,7 +1129,8 @@ def volume(
     rot180_tta: str = typer.Option("mean", help="Blur-free 180-deg TTA mode: off, mean, rms, max."),
     dog_alpha: float = typer.Option(0.35, help="Pure-math 3D DoG sharpening blend."),
     crop_size: int = typer.Option(256, help="Cubic crop size in voxels (auto-capped to <= 2.5 mm)."),
-    overlap: int = typer.Option(64, help="Overlap between adjacent cubic crops in voxels."),
+    overlap: int = typer.Option(128, help="Overlap between adjacent cubic crops in voxels (128 = 50% standard 3D CT overlap)."),
+    blend_window: str = typer.Option("gaussian", help="3D tile blending window: gaussian (default, sigma=0.25) or hann."),
     min_nonzero_frac: float = typer.Option(0.005, help="Skip empty air crops with fewer nonzero voxels than this fraction."),
     cache_dir: Path = typer.Option(Path("data_cache/zarr_http"), help="Local HTTP Zarr chunk cache directory."),
     resume_dir: Path | None = typer.Option(None, help="Optional atomic per-tile resume cache directory."),
